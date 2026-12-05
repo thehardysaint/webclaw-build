@@ -36,7 +36,32 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Compile, test, and assemble debug APK
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Surface Gradle failure details
+        if: failure()
+        shell: bash
+        run: |
+          if [[ ! -f gradle-build.log ]]; then
+            echo "Gradle did not start; inspect the earlier setup step." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          details="$(grep -Ei 'What went wrong:|FAILED|Could not|Unable to|error:|^e:|No matching|Execution failed|BUILD FAILED' gradle-build.log | tail -n 40 || true)"
+          if [[ -z "$details" ]]; then
+            details="$(tail -n 40 gradle-build.log)"
+          fi
+          {
+            echo '### Gradle failure details'
+            echo '```text'
+            printf '%s\n' "$details"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            safe_line="$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')"
+            echo "::error::$safe_line"
+          done <<< "$details"
 
       - name: Upload debug APK
         if: success()
