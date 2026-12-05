@@ -73,7 +73,7 @@ Wikimedia Commons is the only active provider. Public search needs no account or
 - Android SDK Platform 36 and Android build tools supported by the installed Android Gradle Plugin.
 - Network access to Google Maven and Maven Central for dependency resolution, and Wikimedia Commons for live media search.
 
-The checked-in Gradle wrapper downloads Gradle 8.13 and verifies the distribution against its SHA-256 checksum. This coding sandbox has no JDK or Android SDK, so builds cannot run locally here. The hosted [Android CI run for commit `a1ea262`](https://github.com/thehardysaint/webclaw-build/actions/runs/47551340631) passed: debug and minified release APK builds completed, all six JVM unit tests passed, and the debug APK plus test reports were uploaded.
+The checked-in Gradle wrapper downloads Gradle 8.13 and verifies the distribution against its SHA-256 checksum. This coding sandbox has no JDK or Android SDK, so builds cannot run locally here. The hosted [Android CI run for commit `636ef0c`](https://github.com/thehardysaint/webclaw-build/actions/runs/47554961261) passed: debug and minified release APK builds completed, all six JVM unit tests passed, and the debug APK plus test reports were uploaded.
 
 ### Build and test
 
@@ -105,7 +105,7 @@ All six current JVM unit tests pass in the hosted CI run linked above. Room inst
 
 ## GitHub Actions
 
-`.github/workflows/android-ci.yml` checks out the code, configures JDK 17 and Gradle 8.13, builds both debug and minified release variants, runs `:app:testDebugUnitTest`, and uploads the installable debug APK plus unit test reports. Pushing a `v*` tag also runs `.github/workflows/release-preview.yml`: it tests the app, builds debug and minified release variants, and publishes an installable debug-signed APK as a GitHub prerelease. This is for sideloaded previews only—not Google Play or a production release. The signing key is ephemeral, so subsequent preview APKs may require uninstalling the previous build. A stable, protected production signing configuration remains a release-readiness task.
+`.github/workflows/android-ci.yml` checks out the code, configures JDK 17 and Gradle 8.13, builds both debug and minified release variants, runs `:app:testDebugUnitTest`, and uploads the installable debug APK plus unit test reports. Pushing a `v*` tag also runs `.github/workflows/release-preview.yml`: it tests the app, builds debug and minified release variants, and publishes an installable debug-signed APK as a GitHub prerelease. The [v0.1.0 preview APK](https://github.com/thehardysaint/webclaw-build/releases/tag/v0.1.0) was published after the [tagged build and test run](https://github.com/thehardysaint/webclaw-build/actions/runs/47555681385) passed. This is for sideloaded previews only—not Google Play or a production release. The signing key is ephemeral, so subsequent preview APKs may require uninstalling the previous build. A stable, protected production signing configuration remains a release-readiness task.
 
 ## Development
 

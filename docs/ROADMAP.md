@@ -42,7 +42,7 @@
 ## Phase 6 — Release readiness
 
 - [x] Add tag-triggered GitHub prerelease automation for a tested, installable debug-signed APK.
-- [ ] Validate the first hosted Android CI and prerelease build before sharing it as a user preview.
+- [x] Validate the first hosted Android CI and publish the `v0.1.0` debug-signed GitHub preview APK (hosted CI and release workflow passed).
 - [ ] Complete accessibility, privacy, licensing, performance, and low-memory reviews.
 - [ ] Add stable production release signing through protected CI secrets; do not commit signing keys.
 - [ ] Complete Google Play/release policy setup if store distribution is desired.
