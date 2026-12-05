@@ -1,0 +1,64 @@
+name: Preview release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Test, build, and publish installable preview APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle from the checked-in wrapper
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests and build debug/release variants
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Prepare release notes
+        run: |
+          cat > release-notes.md <<'NOTES'
+          ## WebClaw preview APK
+
+          This is an installable, debug-signed Android preview built from the tagged source. It is not a Google Play production release. The build runner generates an ephemeral debug signing key, so a later preview may require uninstalling this one first.
+
+          The app currently searches Wikimedia Commons and stores bookmarks, collections, and history locally. Media remains hosted by Wikimedia Commons; the app does not download media files. Check each item's Commons page for its license and attribution terms.
+
+          ### Install
+
+          Download the APK, allow installation from the browser or file manager when Android prompts, and open WebClaw. Android 8.0 or newer is required.
+          NOTES
+
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            app/build/outputs/apk/debug/app-debug.apk#webclaw-${GITHUB_REF_NAME}-preview.apk \
+            --title "WebClaw ${GITHUB_REF_NAME} Preview" \
+            --notes-file release-notes.md \
+            --prerelease \
+            --verify-tag
