@@ -10,7 +10,7 @@
 - [x] DataStore-backed theme and grid-density preferences.
 - [x] Image/GIF viewing, supported Commons video playback, source attribution, sharing, and source navigation.
 - [x] CI workflow for debug compilation, unit tests, and APK artifacts.
-- [ ] Validate a complete Android build in an Android SDK-enabled environment; this coding environment has no JDK or Android SDK, so the build and unit tests cannot run locally.
+- [x] Validate debug and minified release APK builds and all six JVM unit tests in hosted Android CI (local build remains unavailable here because the sandbox lacks a JDK and Android SDK).
 - [x] Check in the official Gradle 8.13 wrapper JAR/scripts and verify the wrapper JAR and distribution checksums.
 
 ## Phase 2 — Media discovery

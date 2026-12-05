@@ -73,7 +73,7 @@ Wikimedia Commons is the only active provider. Public search needs no account or
 - Android SDK Platform 36 and Android build tools supported by the installed Android Gradle Plugin.
 - Network access to Google Maven and Maven Central for dependency resolution, and Wikimedia Commons for live media search.
 
-The checked-in Gradle wrapper downloads Gradle 8.13 and verifies the distribution against its SHA-256 checksum. The coding sandbox has no JDK or Android SDK, so an APK build and tests could not be run locally. The GitHub Actions workflow is configured to compile, run unit tests, package a debug APK, and upload the artifact; the first hosted run is the first full build verification.
+The checked-in Gradle wrapper downloads Gradle 8.13 and verifies the distribution against its SHA-256 checksum. This coding sandbox has no JDK or Android SDK, so builds cannot run locally here. The hosted [Android CI run for commit `a1ea262`](https://github.com/thehardysaint/WebClaw/actions/runs/47551340631) passed: debug and minified release APK builds completed, all six JVM unit tests passed, and the debug APK plus test reports were uploaded.
 
 ### Build and test
 
@@ -81,6 +81,7 @@ From the repository root, with JDK 17 and Android SDK Platform 36 configured (th
 
 ```bash
 ./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
 ./gradlew :app:testDebugUnitTest
 ```
 
@@ -100,7 +101,7 @@ Unit tests currently cover Commons result mapping, safe HTTPS media URLs, provid
 ./gradlew :app:testDebugUnitTest
 ```
 
-Room instrumentation tests, ViewModel tests, and Compose UI tests are planned. Test results have not been claimed as passed until an Android build environment runs them.
+All six current JVM unit tests pass in the hosted CI run linked above. Room instrumentation tests, ViewModel tests, and Compose UI tests are still planned.
 
 ## GitHub Actions
 
