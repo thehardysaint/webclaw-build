@@ -11,7 +11,7 @@
 ## What works today
 
 - Six native destinations: Discover, Search, Explore, Collections, Library, and Settings.
-- A dark-first Material 3 design system, the supplied blue globe-and-pins WebClaw icon in the launcher and app header, light/dark/system themes, and persisted grid density.
+- A dark-first Material 3 design system, the supplied black-and-white globe-and-pins WebClaw icon in the launcher and app header, light/dark/system themes, and persisted grid density.
 - **Real Wikimedia Commons content** through its public MediaWiki Action API. Search, discovery, relevance/recent/random sorting, provider pagination, thumbnails, file metadata, source URLs, and available author/license attribution are mapped into a provider-neutral model.
 - Media type filters use Commons search operators. Topic cards in Explore launch live searches; they are not trending or personalized recommendations.
 - Coil image/GIF rendering, pinch/double-tap image zoom, and Media3 playback for direct video formats that the device can decode. Unsupported files have an original-source route.
