@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Compile, test, and package debug APK
+    name: Compile, test, and package APKs
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -35,10 +35,10 @@ jobs:
       - name: Set up Gradle from the checked-in wrapper
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Compile, test, and assemble debug APK
+      - name: Compile, test, and assemble debug/release APKs
         run: |
           set -o pipefail
-          ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace 2>&1 | tee gradle-build.log
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest --stacktrace 2>&1 | tee gradle-build.log
 
       - name: Surface Gradle failure details
         if: failure()

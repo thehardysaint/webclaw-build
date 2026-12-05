@@ -104,7 +104,7 @@ Room instrumentation tests, ViewModel tests, and Compose UI tests are planned. T
 
 ## GitHub Actions
 
-`.github/workflows/android-ci.yml` checks out the code, configures JDK 17 and Gradle 8.13, runs `:app:assembleDebug` and `:app:testDebugUnitTest`, and uploads the debug APK plus unit test reports. Pushing a `v*` tag also runs `.github/workflows/release-preview.yml`: it tests the app, builds debug and minified release variants, and publishes an installable debug-signed APK as a GitHub prerelease. This is for sideloaded previews only—not Google Play or a production release. The signing key is ephemeral, so subsequent preview APKs may require uninstalling the previous build. A stable, protected production signing configuration remains a release-readiness task.
+`.github/workflows/android-ci.yml` checks out the code, configures JDK 17 and Gradle 8.13, builds both debug and minified release variants, runs `:app:testDebugUnitTest`, and uploads the installable debug APK plus unit test reports. Pushing a `v*` tag also runs `.github/workflows/release-preview.yml`: it tests the app, builds debug and minified release variants, and publishes an installable debug-signed APK as a GitHub prerelease. This is for sideloaded previews only—not Google Play or a production release. The signing key is ephemeral, so subsequent preview APKs may require uninstalling the previous build. A stable, protected production signing configuration remains a release-readiness task.
 
 ## Development
 
