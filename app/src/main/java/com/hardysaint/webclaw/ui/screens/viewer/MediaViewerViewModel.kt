@@ -36,7 +36,7 @@ class MediaViewerViewModel @Inject constructor(
         viewModelScope.launch {
             mutableState.value = MediaViewerUiState(isLoading = true)
             try {
-                val item = mediaId?.let(repository::getMedia)
+                val item = if (mediaId == null) null else repository.getMedia(mediaId)
                 if (item == null) {
                     mutableState.value = MediaViewerUiState(
                         isLoading = false,
