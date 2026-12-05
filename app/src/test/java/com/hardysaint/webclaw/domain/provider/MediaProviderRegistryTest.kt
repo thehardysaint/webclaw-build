@@ -33,7 +33,7 @@ class MediaProviderRegistryTest {
         val second = registry.search("ocean", MediaFilter.IMAGES, MediaSort.RECENT, first.nextPageToken)
 
         assertEquals("page-2", provider.receivedToken)
-        assertEquals(2, second.items.size)
+        assertEquals(listOf("catalog:2"), second.items.map(MediaItem::id))
         assertTrue(second.nextPageToken == null)
     }
 
