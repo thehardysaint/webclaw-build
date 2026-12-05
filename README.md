@@ -73,7 +73,7 @@ Wikimedia Commons is the only active provider. Public search needs no account or
 - Android SDK Platform 36 and Android build tools supported by the installed Android Gradle Plugin.
 - Network access to Google Maven and Maven Central for dependency resolution, and Wikimedia Commons for live media search.
 
-The checked-in Gradle wrapper downloads Gradle 8.13 and verifies the distribution against its SHA-256 checksum. This coding sandbox has no JDK or Android SDK, so builds cannot run locally here. The hosted [Android CI run for commit `a1ea262`](https://github.com/thehardysaint/WebClaw/actions/runs/47551340631) passed: debug and minified release APK builds completed, all six JVM unit tests passed, and the debug APK plus test reports were uploaded.
+The checked-in Gradle wrapper downloads Gradle 8.13 and verifies the distribution against its SHA-256 checksum. This coding sandbox has no JDK or Android SDK, so builds cannot run locally here. The hosted [Android CI run for commit `a1ea262`](https://github.com/thehardysaint/webclaw-build/actions/runs/47551340631) passed: debug and minified release APK builds completed, all six JVM unit tests passed, and the debug APK plus test reports were uploaded.
 
 ### Build and test
 

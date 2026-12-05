@@ -34,7 +34,7 @@ object NetworkModule {
         .retryOnConnectionFailure(true)
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
-                .header("User-Agent", "WebClaw/0.1.0 (Android; https://github.com/thehardysaint/WebClaw)")
+                .header("User-Agent", "WebClaw/0.1.0 (Android; https://github.com/thehardysaint/webclaw-build)")
                 .header("Accept", "application/json")
                 .build()
             chain.proceed(request)
