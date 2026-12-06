@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -93,6 +94,12 @@ fun DiscoverScreen(
         }
     }
 
+    LaunchedEffect(state.selectedMediaType, state.sortOption) {
+        if (gridState.firstVisibleItemIndex > 0) {
+            gridState.animateScrollToItem(0)
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -152,6 +159,15 @@ fun DiscoverScreen(
                     onSelect = viewModel::selectMediaType,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
+                if (state.isSwitchingFilter) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                }
             }
         }
     ) { innerPadding ->

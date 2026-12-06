@@ -12,6 +12,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.hardysaint.webclaw.core.util.UrlValidator
 import com.hardysaint.webclaw.data.database.dao.DownloadDao
+import com.hardysaint.webclaw.di.StreamHttpClient
 import com.hardysaint.webclaw.domain.model.DownloadFolderOption
 import com.hardysaint.webclaw.domain.model.DownloadStatus
 import com.hardysaint.webclaw.domain.repository.PreferencesRepository
@@ -31,7 +32,7 @@ class MediaDownloadWorker @AssistedInject constructor(
     @Assisted private val appContext: Context,
     @Assisted params: WorkerParameters,
     private val downloadDao: DownloadDao,
-    private val okHttpClient: OkHttpClient,
+    @StreamHttpClient private val okHttpClient: OkHttpClient,
     private val preferencesRepository: PreferencesRepository,
     private val notifications: DownloadNotificationHelper
 ) : CoroutineWorker(appContext, params) {

@@ -20,8 +20,9 @@ interface WikimediaApi {
         @Query("gsroffset") offset: Int? = null,
         @Query("gsrsort") sort: String? = null,
         @Query("prop") prop: String = "imageinfo|categories",
-        @Query("iiprop") iiProp: String = "url|size|mime|extmetadata|mediatype|timestamp|user",
-        @Query("iiurlwidth") thumbWidth: Int = 640,
+        @Query("iiprop") iiProp: String = "url|size|mime|thumbmime|extmetadata|mediatype|timestamp|user",
+        // 500px is an official Wikimedia $wgThumbnailSteps bucket (640px returns HTTP 400/429).
+        @Query("iiurlwidth") thumbWidth: Int = 500,
         @Query("cllimit") categoryLimit: Int = 8,
         @Query("clshow") categoryShow: String = "!hidden"
     ): WikimediaResponseDto
@@ -39,8 +40,8 @@ interface WikimediaApi {
         @Query("gcmsort") sort: String? = null,
         @Query("gcmdir") dir: String? = null,
         @Query("prop") prop: String = "imageinfo|categories",
-        @Query("iiprop") iiProp: String = "url|size|mime|extmetadata|mediatype|timestamp|user",
-        @Query("iiurlwidth") thumbWidth: Int = 640,
+        @Query("iiprop") iiProp: String = "url|size|mime|thumbmime|extmetadata|mediatype|timestamp|user",
+        @Query("iiurlwidth") thumbWidth: Int = 500,
         @Query("cllimit") categoryLimit: Int = 8,
         @Query("clshow") categoryShow: String = "!hidden"
     ): WikimediaResponseDto
@@ -52,7 +53,7 @@ interface WikimediaApi {
         @Query("formatversion") formatVersion: Int = 2,
         @Query("titles") titles: String,
         @Query("prop") prop: String = "imageinfo|categories",
-        @Query("iiprop") iiProp: String = "url|size|mime|extmetadata|mediatype|timestamp|user",
+        @Query("iiprop") iiProp: String = "url|size|mime|thumbmime|extmetadata|mediatype|timestamp|user",
         @Query("iiurlwidth") thumbWidth: Int = 1280,
         @Query("cllimit") categoryLimit: Int = 12,
         @Query("clshow") categoryShow: String = "!hidden"
@@ -101,6 +102,7 @@ data class WikimediaImageInfoDto(
     val thumburl: String? = null,
     val thumbwidth: Int? = null,
     val thumbheight: Int? = null,
+    val thumbmime: String? = null,
     val url: String? = null,
     val descriptionurl: String? = null,
     val descriptionshorturl: String? = null,

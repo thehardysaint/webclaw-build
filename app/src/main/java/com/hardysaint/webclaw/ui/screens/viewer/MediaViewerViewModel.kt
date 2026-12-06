@@ -88,24 +88,29 @@ class MediaViewerViewModel @Inject constructor(
             val activeQueue = discoveryRepository.getActiveQueue()
             val idxInQueue = activeQueue.indexOfFirst { it.id == mediaId }
             if (idxInQueue >= 0) {
+                val initial = activeQueue[idxInQueue]
+                val preResolving = if (!initial.detailsResolved) setOf(initial.id) else emptySet()
                 _uiState.value = ViewerUiState(
                     queue = activeQueue,
                     initialIndex = idxInQueue,
                     currentIndex = idxInQueue,
-                    isLoadingInitial = false
+                    isLoadingInitial = false,
+                    resolvingIds = preResolving
                 )
-                onPageSettled(idxInQueue)
+                onPageSettled(idxInQueue, forceResolve = !initial.detailsResolved)
             } else {
                 val cached = discoveryRepository.getCachedMedia(mediaId)
                     ?: libraryRepository.getSavedMedia(mediaId)
                 if (cached != null) {
+                    val preResolving = if (!cached.detailsResolved) setOf(cached.id) else emptySet()
                     _uiState.value = ViewerUiState(
                         queue = listOf(cached),
                         initialIndex = 0,
                         currentIndex = 0,
-                        isLoadingInitial = false
+                        isLoadingInitial = false,
+                        resolvingIds = preResolving
                     )
-                    onPageSettled(0)
+                    onPageSettled(0, forceResolve = !cached.detailsResolved)
                 } else {
                     val fetched = discoveryRepository.getMediaDetails(mediaId)
                     if (fetched != null) {
@@ -127,7 +132,7 @@ class MediaViewerViewModel @Inject constructor(
         }
     }
 
-    fun onPageSettled(index: Int) {
+    fun onPageSettled(index: Int, forceResolve: Boolean = false) {
         val state = _uiState.value
         val item = state.queue.getOrNull(index) ?: return
         _uiState.update { it.copy(currentIndex = index) }
@@ -136,7 +141,7 @@ class MediaViewerViewModel @Inject constructor(
             historyRepository.recordView(item)
         }
 
-        if (!item.detailsResolved && item.id !in state.resolvingIds) {
+        if (!item.detailsResolved && (forceResolve || item.id !in state.resolvingIds)) {
             resolveItem(item.id)
         }
     }
@@ -149,7 +154,9 @@ class MediaViewerViewModel @Inject constructor(
                 val updatedQueue = if (resolved != null) {
                     current.queue.map { if (it.id == targetId) resolved else it }
                 } else {
-                    current.queue
+                    current.queue.map {
+                        if (it.id == targetId) it.copy(detailsResolved = true) else it
+                    }
                 }
                 current.copy(
                     queue = updatedQueue,
@@ -157,6 +164,17 @@ class MediaViewerViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun retryResolve(targetId: String) {
+        _uiState.update { current ->
+            current.copy(
+                queue = current.queue.map {
+                    if (it.id == targetId) it.copy(detailsResolved = false) else it
+                }
+            )
+        }
+        resolveItem(targetId)
     }
 
     fun toggleBookmark(item: MediaItem) {

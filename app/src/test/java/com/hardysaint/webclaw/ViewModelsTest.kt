@@ -20,13 +20,18 @@ import com.hardysaint.webclaw.domain.repository.LibraryRepository
 import com.hardysaint.webclaw.domain.repository.MediaDiscoveryRepository
 import com.hardysaint.webclaw.domain.usecase.DeduplicateMediaUseCase
 import com.hardysaint.webclaw.ui.screens.discover.DiscoverViewModel
+import com.hardysaint.webclaw.ui.screens.explore.ExploreViewModel
 import com.hardysaint.webclaw.ui.screens.search.SearchViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -38,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ViewModelsTest {
 
     private val testDispatcher = StandardTestDispatcher()
@@ -168,6 +174,49 @@ class ViewModelsTest {
         vm.clearSearchHistory()
         advanceUntilIdle()
         assertTrue(history.recordedQueries.isEmpty())
+    }
+
+    @Test
+    fun exploreViewModel_keepsRefreshingUntilAllSpotlightsFinish() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var searchCalls = 0
+        val discovery = object : StubDiscoveryRepository() {
+            override suspend fun search(
+                query: String,
+                filters: SearchFilters,
+                cursors: Map<ProviderId, String?>,
+                pageSizePerProvider: Int
+            ): AggregatedMediaPage {
+                searchCalls++
+                if (searchCalls > 3) {
+                    gate.await()
+                }
+                return AggregatedMediaPage(
+                    items = listOf(item("sp_$searchCalls")),
+                    nextCursors = emptyMap(),
+                    providerErrors = emptyList(),
+                    activeProviders = listOf(ProviderId.WIKIMEDIA)
+                )
+            }
+        }
+
+        val vm = ExploreViewModel(
+            discoveryRepository = discovery,
+            preferencesRepository = FakePreferencesRepository()
+        )
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isRefreshing)
+        assertEquals(3, vm.uiState.value.previews.size)
+
+        vm.refresh()
+        runCurrent()
+        assertTrue("isRefreshing must stay true while spotlight calls are still pending", vm.uiState.value.isRefreshing)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isRefreshing)
+        collector.cancel()
     }
 }
 

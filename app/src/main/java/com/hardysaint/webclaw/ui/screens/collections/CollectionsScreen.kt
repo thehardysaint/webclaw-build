@@ -63,7 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
 import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.domain.model.MediaCollection
 import com.hardysaint.webclaw.domain.model.MediaItem
@@ -225,8 +225,8 @@ private fun SmartFavoritesBoard(
             contentAlignment = Alignment.Center
         ) {
             if (coverUrl != null) {
-                AsyncImage(
-                    model = coverUrl,
+                WebClawMediaImage(
+                    candidateUrls = listOf(coverUrl),
                     contentDescription = "Favorites",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -276,8 +276,8 @@ private fun CollectionBoardCard(
             contentAlignment = Alignment.Center
         ) {
             if (collection.coverImageUrl != null) {
-                AsyncImage(
-                    model = collection.coverImageUrl,
+                WebClawMediaImage(
+                    candidateUrls = listOf(collection.coverImageUrl),
                     contentDescription = collection.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

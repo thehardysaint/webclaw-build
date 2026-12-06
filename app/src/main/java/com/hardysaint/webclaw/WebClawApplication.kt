@@ -11,10 +11,15 @@ import coil3.disk.DiskCache
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.memory.MemoryCache
+import coil3.network.ConnectivityChecker
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.serviceLoaderEnabled
 import coil3.svg.SvgDecoder
+import coil3.util.DebugLogger
+import coil3.util.Logger
 import coil3.video.VideoFrameDecoder
+import com.hardysaint.webclaw.di.MediaHttpClient
 import com.hardysaint.webclaw.download.DownloadNotificationHelper
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
@@ -26,7 +31,7 @@ import javax.inject.Inject
 class WebClawApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
-    @Inject lateinit var okHttpClient: OkHttpClient
+    @Inject @MediaHttpClient lateinit var mediaOkHttpClient: OkHttpClient
     @Inject lateinit var notificationHelper: DownloadNotificationHelper
 
     override val workManagerConfiguration: Configuration
@@ -43,19 +48,27 @@ class WebClawApplication : Application(), SingletonImageLoader.Factory, Configur
         val imageCacheDir = File(cacheDir, "coil_image_cache")
         return ImageLoader.Builder(context)
             .crossfade(true)
+            // Register fetchers and decoders explicitly so Coil never falls back to an
+            // unconfigured default OkHttp fetcher missing our User-Agent / Accept / HTTPS rules.
+            .serviceLoaderEnabled(false)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, percent = 0.22)
+                    .maxSizePercent(context, percent = 0.24)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(imageCacheDir.toOkioPath())
-                    .maxSizeBytes(120L * 1024L * 1024L)
+                    .maxSizeBytes(150L * 1024L * 1024L)
                     .build()
             }
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { mediaOkHttpClient },
+                        connectivityChecker = { _ -> ConnectivityChecker.ONLINE }
+                    )
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     add(AnimatedImageDecoder.Factory())
                 } else {
@@ -63,6 +76,11 @@ class WebClawApplication : Application(), SingletonImageLoader.Factory, Configur
                 }
                 add(SvgDecoder.Factory())
                 add(VideoFrameDecoder.Factory())
+            }
+            .apply {
+                if (BuildConfig.DEBUG) {
+                    logger(DebugLogger(Logger.Level.Warn))
+                }
             }
             .build()
     }

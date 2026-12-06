@@ -188,7 +188,7 @@ class MediaDiscoveryRepositoryImpl @Inject constructor(
         if (!provider.isConfigured()) return local
 
         val fetched = try {
-            withTimeout(PROVIDER_TIMEOUT_MS) {
+            withTimeout(DETAILS_TIMEOUT_MS) {
                 provider.getMediaDetails(resolvedExternalId, local)
             }
         } catch (_: Exception) {
@@ -242,6 +242,7 @@ class MediaDiscoveryRepositoryImpl @Inject constructor(
         }
 
     companion object {
-        private const val PROVIDER_TIMEOUT_MS = 12_000L
+        private const val PROVIDER_TIMEOUT_MS = 15_000L
+        private const val DETAILS_TIMEOUT_MS = 18_000L
     }
 }

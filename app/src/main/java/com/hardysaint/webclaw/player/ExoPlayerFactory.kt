@@ -9,6 +9,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.hardysaint.webclaw.di.StreamHttpClient
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -16,7 +17,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ExoPlayerFactory @Inject constructor(
-    private val okHttpClient: OkHttpClient
+    @StreamHttpClient private val okHttpClient: OkHttpClient
 ) {
     @OptIn(UnstableApi::class)
     fun create(context: Context, muted: Boolean = false): ExoPlayer {

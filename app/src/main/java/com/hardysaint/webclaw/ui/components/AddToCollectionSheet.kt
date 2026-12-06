@@ -52,7 +52,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.hardysaint.webclaw.domain.model.DownloadPermission
 import com.hardysaint.webclaw.domain.model.MediaCollection
 import com.hardysaint.webclaw.domain.model.MediaItem
@@ -89,8 +88,8 @@ fun MediaQuickActionSheet(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
+                WebClawMediaImage(
+                    candidateUrls = item.imageCandidateUrls(preferAnimated = false),
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -282,8 +281,8 @@ fun AddToCollectionSheet(
                             supportingContent = { Text("${collection.itemCount} items") },
                             leadingContent = {
                                 if (collection.coverImageUrl != null) {
-                                    AsyncImage(
-                                        model = collection.coverImageUrl,
+                                    WebClawMediaImage(
+                                        candidateUrls = listOf(collection.coverImageUrl),
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier

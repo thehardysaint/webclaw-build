@@ -51,7 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
 import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.DownloadRecord
@@ -204,8 +204,8 @@ private fun DownloadItemCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = record.thumbnailUrl,
+            WebClawMediaImage(
+                candidateUrls = listOfNotNull(record.localUri, record.thumbnailUrl),
                 contentDescription = record.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

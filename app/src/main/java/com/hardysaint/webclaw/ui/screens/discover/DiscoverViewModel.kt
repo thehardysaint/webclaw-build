@@ -24,9 +24,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,6 +40,7 @@ data class DiscoverUiState(
     val selectedMediaType: MediaType? = null,
     val sortOption: SortOption = SortOption.POPULAR,
     val isLoading: Boolean = true,
+    val isSwitchingFilter: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val hasMore: Boolean = false,
@@ -88,6 +92,15 @@ class DiscoverViewModel @Inject constructor(
             _uiState.update { it.copy(sortOption = prefs.defaultSort) }
             loadFeed(refresh = false)
         }
+        viewModelScope.launch {
+            preferencesRepository.preferences
+                .map { it.enabledProviders }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    loadFeed(refresh = false)
+                }
+        }
     }
 
     fun selectMediaType(mediaType: MediaType?) {
@@ -113,6 +126,7 @@ class DiscoverViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isLoading = !refresh && current.items.isEmpty(),
+                    isSwitchingFilter = !refresh && current.items.isNotEmpty(),
                     isRefreshing = refresh,
                     isLoadingMore = false,
                     fatalError = null
@@ -139,6 +153,7 @@ class DiscoverViewModel @Inject constructor(
                 it.copy(
                     items = page.items,
                     isLoading = false,
+                    isSwitchingFilter = false,
                     isRefreshing = false,
                     hasMore = page.hasMore,
                     nextCursors = page.nextCursors,

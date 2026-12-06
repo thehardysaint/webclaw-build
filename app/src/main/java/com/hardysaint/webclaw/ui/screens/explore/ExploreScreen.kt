@@ -47,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
 import com.hardysaint.webclaw.domain.model.ExploreCategory
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.MediaType
@@ -183,10 +183,11 @@ fun ExploreScreen(
                                                 onOpenViewer(item)
                                             }
                                     ) {
-                                        AsyncImage(
-                                            model = item.thumbnailUrl,
+                                        WebClawMediaImage(
+                                            candidateUrls = item.imageCandidateUrls(preferAnimated = false),
                                             contentDescription = item.title,
                                             contentScale = ContentScale.Crop,
+                                            fallbackLabel = item.mediaType.shortBadge,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                         Box(

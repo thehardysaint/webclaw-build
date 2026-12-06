@@ -27,10 +27,10 @@ This roadmap tracks WebClaw's incremental progress from initial native Android f
 - [x] High-resolution image viewer with pinch-to-zoom, double-tap zoom, clamped pan, and fit-to-screen reset
 - [x] Animated GIF & WebP viewing via Coil 3 with pause, resume, and replay controls
 - [x] SVG vector decoding via Coil 3 (`coil-svg`)
-- [x] In-app video playback via AndroidX Media3 ExoPlayer (play/pause, seek, speed, aspect ratio, mute, buffering, retry, lifecycle awareness)
-- [x] Platform-compliant external-only playback card (e.g. YouTube) and unsupported-format fallback
+- [x] In-app video playback via AndroidX Media3 ExoPlayer (`TextureView` surface, poster-until-first-frame, play/pause, `-10s`/`+10s` skip, seek, speed badge, aspect ratio, mute, buffering, retry, lifecycle awareness)
+- [x] Platform-compliant external-only playback card (e.g. YouTube, Ogg Theora) and unsupported-format fallback
 - [x] Dedicated Media Details screen showing only source-supplied metadata, license/attribution card, clickable tags, and native Android sharing
-- [ ] Picture-in-Picture transition controls inside active video playback (activity manifest support enabled; custom PiP action button planned)
+- [x] Picture-in-Picture transition controls inside active video playback (with auto-hidden overlay chrome)
 - [ ] Multi-page PDF/document inline preview renderer (currently shows clear fallback + open external source)
 
 ## Phase 4 — Personal Library *(Completed — Core)*

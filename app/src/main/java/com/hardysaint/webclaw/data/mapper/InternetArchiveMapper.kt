@@ -118,19 +118,34 @@ object InternetArchiveMapper {
 
         val isVideoLike = base.mediaType == MediaType.VIDEO || base.mediaType == MediaType.ANIMATION
         if (isVideoLike) {
-            val playable = files.firstOrNull { f ->
+            val mp4Candidates = files.filter { f ->
                 val l = f.name.lowercase(Locale.US)
-                l.endsWith(".mp4") && (f.format?.contains("h.264", ignoreCase = true) == true || f.format?.contains("mpeg4", ignoreCase = true) == true)
-            } ?: files.firstOrNull { it.name.lowercase(Locale.US).endsWith(".mp4") }
+                l.endsWith(".mp4") || l.endsWith(".m4v")
+            }
+            val playable = mp4Candidates.firstOrNull { f ->
+                f.format?.contains("h.264", ignoreCase = true) == true &&
+                    !f.name.lowercase(Locale.US).contains(".ia.")
+            } ?: mp4Candidates.firstOrNull { f ->
+                f.format?.contains("h.264", ignoreCase = true) == true ||
+                    f.format?.contains("mpeg4", ignoreCase = true) == true
+            } ?: mp4Candidates.firstOrNull()
                 ?: files.firstOrNull { it.name.lowercase(Locale.US).endsWith(".webm") }
-                ?: files.firstOrNull { it.name.lowercase(Locale.US).endsWith(".ogv") }
+
+            val posterFile = response.files.firstOrNull { f ->
+                val l = f.name.lowercase(Locale.US)
+                (l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png")) &&
+                    (l == "__ia_thumb.jpg" || l.endsWith("_itemimage.jpg") || l.contains(".thumbs/"))
+            } ?: files.firstOrNull { f ->
+                val l = f.name.lowercase(Locale.US)
+                l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png")
+            }
+            val posterUrl = posterFile?.let { UrlValidator.sanitizeHttpsUrl(downloadUrlFor(it.name)) }
 
             val streamUrl = playable?.let { UrlValidator.sanitizeHttpsUrl(downloadUrlFor(it.name)) }
             val mime = playable?.name?.lowercase(Locale.US)?.let { name ->
                 when {
-                    name.endsWith(".mp4") -> "video/mp4"
+                    name.endsWith(".mp4") || name.endsWith(".m4v") -> "video/mp4"
                     name.endsWith(".webm") -> "video/webm"
-                    name.endsWith(".ogv") -> "video/ogg"
                     else -> "video/mp4"
                 }
             }
@@ -140,6 +155,8 @@ object InternetArchiveMapper {
             val size = extractLong(playable?.size) ?: base.fileSizeBytes
 
             return base.copy(
+                previewUrl = posterUrl ?: base.previewUrl,
+                fullUrl = posterUrl ?: base.fullUrl,
                 streamUrl = streamUrl,
                 mimeType = mime ?: base.mimeType,
                 formatLabel = MediaClassifier.displayFormatFromMime(mime, streamUrl) ?: base.formatLabel,

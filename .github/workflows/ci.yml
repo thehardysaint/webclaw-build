@@ -44,7 +44,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Compile Kotlin & run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --stacktrace
 
       - name: Summarize unit tests
         if: always()
@@ -66,6 +66,11 @@ jobs:
                   total += t; failures += fl; errors += er; skipped += sk
                   name = r.attrib.get("name", f).split(".")[-1]
                   suites.append(f"{name}:{t}")
+                  for tc in r.findall("testcase"):
+                      bad = tc.find("failure") or tc.find("error")
+                      if bad is not None:
+                          m = (bad.attrib.get("message") or bad.text or "Test failed").replace("\n", " ")[:400]
+                          print(f"::error title={name}.{tc.attrib.get('name', '?')}::{m}")
               msg = f"{total} tests ({total - failures - errors - skipped} passed, {failures} failed, {errors} errors, {skipped} skipped) | " + ", ".join(suites)
               print(f"::notice title=Unit Test Summary::{msg}")
           PY
@@ -100,16 +105,17 @@ jobs:
                       print(f"::error title={iid}::{msg}")
           PY
 
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Assemble debug & unsigned release APKs (verify R8)
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
 
-      - name: Report APK artifact size
+      - name: Report APK artifact sizes
         if: success()
         run: |
-          for apk in app/build/outputs/apk/debug/*.apk; do
+          for apk in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+            [ -f "$apk" ] || continue
             size=$(stat -c%s "$apk")
             mb=$(awk "BEGIN {printf \"%.2f\", $size/1048576}")
-            echo "::notice title=Debug APK::$(basename "$apk") (${mb} MB, ${size} bytes)"
+            echo "::notice title=APK Artifact::$(basename "$apk") (${mb} MB, ${size} bytes)"
           done
 
       - name: Upload unit test report
