@@ -3,6 +3,7 @@ package com.hardysaint.webclaw.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.domain.model.ProviderInfo
 import com.hardysaint.webclaw.domain.model.ProviderStatus
+import com.hardysaint.webclaw.ui.components.providerAccentColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +73,21 @@ fun ProvidersScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    val anyTesting = testStates.values.any { it is ProviderTestState.Testing }
+                    TextButton(
+                        onClick = viewModel::testAllActiveProviders,
+                        enabled = !anyTesting
+                    ) {
+                        Icon(
+                            Icons.Outlined.NetworkCheck,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (anyTesting) "Testing…" else "Test all")
                     }
                 }
             )
@@ -176,6 +195,12 @@ private fun ProviderCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(providerAccentColor(info.id))
+                    )
                     Text(info.id.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Surface(shape = RoundedCornerShape(6.dp), color = statusBg) {
                         Text(
@@ -274,8 +299,9 @@ private fun ProviderCard(
             is ProviderTestState.Success -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
+                val latencySuffix = if (testState.latencyMs > 0L) " in ${testState.latencyMs} ms" else ""
                 Text(
-                    "Connected — received ${testState.sampleCount} sample items.",
+                    "Connected$latencySuffix — received ${testState.sampleCount} sample items.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )

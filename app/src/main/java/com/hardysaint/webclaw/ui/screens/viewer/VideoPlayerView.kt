@@ -8,8 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +34,9 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.RepeatOne
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Button
@@ -63,9 +65,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -81,6 +89,7 @@ import androidx.media3.ui.PlayerView
 import com.hardysaint.webclaw.LocalInPictureInPicture
 import com.hardysaint.webclaw.R
 import com.hardysaint.webclaw.core.util.FormatUtils
+import com.hardysaint.webclaw.domain.model.PlaybackQuality
 import com.hardysaint.webclaw.enterPictureInPictureSafe
 import com.hardysaint.webclaw.player.ExoPlayerFactory
 import com.hardysaint.webclaw.supportsPictureInPicture
@@ -100,16 +109,18 @@ fun InAppVideoPlayer(
     onToggleChrome: () -> Unit,
     onOpenExternal: () -> Unit,
     modifier: Modifier = Modifier,
+    playbackQuality: PlaybackQuality = PlaybackQuality.AUTO,
     aspectWidth: Int = 16,
     aspectHeight: Int = 9
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val haptic = LocalHapticFeedback.current
     val inPip = LocalInPictureInPicture.current
     val canPip = remember(context) { context.supportsPictureInPicture() }
 
-    val player = remember(streamUrl) {
-        exoPlayerFactory.create(context, muted = mutedByDefault).apply {
+    val player = remember(streamUrl, playbackQuality) {
+        exoPlayerFactory.create(context, muted = mutedByDefault, quality = playbackQuality).apply {
             setMediaItem(Media3Item.fromUri(streamUrl))
             repeatMode = Player.REPEAT_MODE_ONE
             prepare()
@@ -117,6 +128,8 @@ fun InAppVideoPlayer(
     }
 
     var isPlaying by remember(streamUrl) { mutableStateOf(false) }
+    var isEnded by remember(streamUrl) { mutableStateOf(false) }
+    var isLooping by remember(streamUrl) { mutableStateOf(true) }
     var hasRenderedFirstFrame by remember(streamUrl) { mutableStateOf(false) }
     var userStarted by remember(streamUrl) { mutableStateOf(autoplay) }
     var isBuffering by remember(streamUrl) { mutableStateOf(autoplay) }
@@ -129,6 +142,27 @@ fun InAppVideoPlayer(
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderPos by remember { mutableFloatStateOf(0f) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var seekOverlayDeltaSec by remember { mutableIntStateOf(0) }
+    var seekOverlayToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(seekOverlayToken) {
+        if (seekOverlayToken > 0) {
+            delay(650L)
+            seekOverlayDeltaSec = 0
+        }
+    }
+
+    fun seekRelative(deltaMs: Long) {
+        if (durationMs <= 0L) return
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, durationMs)
+        player.seekTo(target)
+        positionMs = target
+        isEnded = false
+        seekOverlayDeltaSec = (deltaMs / 1000L).toInt()
+        seekOverlayToken += 1
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
 
     LaunchedEffect(isActivePage, userStarted, player) {
         if (isActivePage && userStarted && playbackError == null) {
@@ -151,6 +185,7 @@ fun InAppVideoPlayer(
 
             override fun onPlaybackStateChanged(state: Int) {
                 isBuffering = state == Player.STATE_BUFFERING && userStarted
+                isEnded = state == Player.STATE_ENDED
                 if (state == Player.STATE_READY) {
                     durationMs = player.duration.coerceAtLeast(0L)
                     playbackError = null
@@ -197,11 +232,30 @@ fun InAppVideoPlayer(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onToggleChrome
-            ),
+            .onSizeChanged { containerSize = it }
+            .pointerInput(streamUrl, durationMs, inPip) {
+                detectTapGestures(
+                    onTap = { onToggleChrome() },
+                    onDoubleTap = { offset ->
+                        if (inPip || containerSize.width <= 0 || durationMs <= 0L) return@detectTapGestures
+                        val fraction = offset.x / containerSize.width.toFloat()
+                        when {
+                            fraction < 0.35f -> seekRelative(-10_000L)
+                            fraction > 0.65f -> seekRelative(10_000L)
+                            else -> {
+                                if (isPlaying) {
+                                    player.pause()
+                                } else {
+                                    if (isEnded) player.seekTo(0L)
+                                    userStarted = true
+                                    player.playWhenReady = true
+                                    player.play()
+                                }
+                            }
+                        }
+                    }
+                )
+            },
         contentAlignment = Alignment.Center
     ) {
         // TextureView-backed PlayerView avoids SurfaceView black-screen/flicker inside HorizontalPager.
@@ -235,6 +289,41 @@ fun InAppVideoPlayer(
                 containerColor = Color.Black,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+
+        // Transient double-tap seek indicator pill (-10s / +10s)
+        AnimatedVisibility(
+            visible = seekOverlayDeltaSec != 0 && !inPip,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(if (seekOverlayDeltaSec < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 36.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xCC0A0C10),
+                modifier = Modifier.border(0.75.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (seekOverlayDeltaSec < 0) Icons.Outlined.Replay10 else Icons.Outlined.Forward10,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = if (seekOverlayDeltaSec < 0) "${seekOverlayDeltaSec}s" else "+${seekOverlayDeltaSec}s",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
         }
 
         if (isBuffering && playbackError == null) {
@@ -307,19 +396,15 @@ fun InAppVideoPlayer(
             }
         }
 
-        if (showChrome && playbackError == null && !inPip) {
-            // Center transport cluster: -10s / Play-Pause / +10s
+        if ((showChrome || !userStarted || isEnded) && playbackError == null && !inPip) {
+            // Center transport cluster: -10s / Play-Pause-Replay / +10s
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                if (hasRenderedFirstFrame && durationMs > 10_000L) {
+                if (hasRenderedFirstFrame && durationMs > 10_000L && showChrome) {
                     Surface(
-                        onClick = {
-                            val target = (player.currentPosition - 10_000L).coerceAtLeast(0L)
-                            player.seekTo(target)
-                            positionMs = target
-                        },
+                        onClick = { seekRelative(-10_000L) },
                         shape = CircleShape,
                         color = Color(0x8A080B10),
                         modifier = Modifier
@@ -337,10 +422,16 @@ fun InAppVideoPlayer(
                     }
                 }
 
-                if (!isBuffering || !userStarted) {
+                if (!isBuffering || !userStarted || isEnded) {
                     Surface(
                         onClick = {
-                            if (isPlaying) {
+                            if (isEnded) {
+                                player.seekTo(0L)
+                                isEnded = false
+                                userStarted = true
+                                player.playWhenReady = true
+                                player.play()
+                            } else if (isPlaying) {
                                 player.pause()
                             } else {
                                 userStarted = true
@@ -356,8 +447,16 @@ fun InAppVideoPlayer(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause video" else "Play video",
+                                imageVector = when {
+                                    isEnded -> Icons.Outlined.Replay
+                                    isPlaying -> Icons.Filled.Pause
+                                    else -> Icons.Filled.PlayArrow
+                                },
+                                contentDescription = when {
+                                    isEnded -> "Replay video"
+                                    isPlaying -> "Pause video"
+                                    else -> "Play video"
+                                },
                                 tint = Color.White,
                                 modifier = Modifier.size(36.dp)
                             )
@@ -365,13 +464,9 @@ fun InAppVideoPlayer(
                     }
                 }
 
-                if (hasRenderedFirstFrame && durationMs > 10_000L) {
+                if (hasRenderedFirstFrame && durationMs > 10_000L && showChrome) {
                     Surface(
-                        onClick = {
-                            val target = (player.currentPosition + 10_000L).coerceAtMost(durationMs)
-                            player.seekTo(target)
-                            positionMs = target
-                        },
+                        onClick = { seekRelative(10_000L) },
                         shape = CircleShape,
                         color = Color(0x8A080B10),
                         modifier = Modifier
@@ -389,7 +484,9 @@ fun InAppVideoPlayer(
                     }
                 }
             }
+        }
 
+        if (showChrome && playbackError == null && !inPip) {
             // Glassy video transport bar positioned above the viewer bottom actions
             Column(
                 modifier = Modifier
@@ -414,6 +511,7 @@ fun InAppVideoPlayer(
                         player.seekTo(seekSliderPos.toLong())
                         positionMs = seekSliderPos.toLong()
                         isSeeking = false
+                        isEnded = false
                     },
                     valueRange = 0f..maxDur,
                     colors = SliderDefaults.colors(
@@ -451,9 +549,9 @@ fun InAppVideoPlayer(
                             } else {
                                 IconButton(
                                     onClick = { speedMenuExpanded = true },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Outlined.Speed, contentDescription = "Playback speed", tint = Color.White, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Outlined.Speed, contentDescription = "Playback speed", tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
                             }
                             DropdownMenu(
@@ -474,15 +572,29 @@ fun InAppVideoPlayer(
                         }
                         IconButton(
                             onClick = {
+                                isLooping = !isLooping
+                                player.repeatMode = if (isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isLooping) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
+                                contentDescription = if (isLooping) "Loop enabled" else "Loop disabled",
+                                tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
                                 resizeMode = when (resizeMode) {
                                     AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                                     AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                                     else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 }
                             },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Outlined.AspectRatio, contentDescription = "Toggle aspect ratio", tint = Color.White, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Outlined.AspectRatio, contentDescription = "Toggle aspect ratio", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                         if (canPip) {
                             IconButton(
@@ -492,13 +604,13 @@ fun InAppVideoPlayer(
                                         aspectHeight = aspectHeight
                                     )
                                 },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.PictureInPictureAlt,
                                     contentDescription = "Picture in picture",
                                     tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -507,13 +619,13 @@ fun InAppVideoPlayer(
                                 isMuted = !isMuted
                                 player.volume = if (isMuted) 0f else 1f
                             },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 imageVector = if (isMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                                 contentDescription = if (isMuted) "Unmute" else "Mute",
                                 tint = Color.White,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

@@ -232,8 +232,11 @@ private fun DownloadItemCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
+                    val isPartial = (record.status == DownloadStatus.DOWNLOADING ||
+                        record.status == DownloadStatus.CANCELED ||
+                        record.status == DownloadStatus.FAILED) && record.downloadedBytes > 0L && record.totalBytes > 0L
                     val sizeText = when {
-                        record.totalBytes > 0L && record.status == DownloadStatus.DOWNLOADING ->
+                        isPartial ->
                             "${FormatUtils.formatFileSize(record.downloadedBytes) ?: "0 B"} / ${FormatUtils.formatFileSize(record.totalBytes)}"
                         record.downloadedBytes > 0L -> FormatUtils.formatFileSize(record.downloadedBytes)
                         record.totalBytes > 0L -> FormatUtils.formatFileSize(record.totalBytes)
@@ -254,8 +257,13 @@ private fun DownloadItemCard(
                     }
                 }
                 DownloadStatus.FAILED, DownloadStatus.CANCELED -> {
+                    val resumable = record.downloadedBytes > 0L
                     IconButton(onClick = onRetry) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Retry download")
+                        Icon(
+                            Icons.Outlined.Refresh,
+                            contentDescription = if (resumable) "Resume download" else "Retry download",
+                            tint = if (resumable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     IconButton(onClick = onDelete) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Remove entry")

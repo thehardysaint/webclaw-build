@@ -4,6 +4,30 @@ All notable changes to **WebClaw** will be documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-06
+
+### Added
+- **5th zero-key live provider: Cleveland Museum of Art Open Access (`CLEVELAND_ART`)**: Single-request CC0 1.0 public-domain paintings, drawings, prints, and museum photography from `openaccess-api.clevelandart.org` with direct CDN images (`openaccess-cdn.clevelandart.org`, ~900px web preview + ~3400px JPEG print resolution) and strict per-item `share_license_status == "CC0"` verification.
+- **Resumable HTTP `Range` downloads (`MediaDownloadWorker`)**: Stages bytes to a `.part` file in cache so canceled/interrupted downloads resume seamlessly via `Range: bytes=<offset>-` (`206 Partial Content`), recovers cleanly from `416 Range Not Satisfiable`, performs a free-space headroom check, atomically commits completed files into `MediaStore`, and cleans up `.part` files on delete.
+- **On-device color palette extraction (`ColorPaletteExtractor` + `VisualSearchScreen`)**: Extracts up to 5 dominant quantized color swatches (with hex codes & human-readable labels) from picked device images off the main thread; tapping any swatch adds its color tone to related in-app search keywords.
+- **Provider health-check upgrades (`ProvidersScreen`)**: Added a one-tap **Test all** top bar action and per-provider response latency readout (`ms`) alongside provider accent dots.
+- **Live cache usage readout (`SettingsScreen` / `SettingsViewModel`)**: Displays actual Coil 3 disk + OkHttp cache size (and updates immediately after clearing).
+- **Dismissible active-filter chips (`SearchScreen`)**: Shows inline `InputChip` pills for active sort, orientation, resolution, aspect ratio, date range, and provider filters with one-tap removal and `Reset`.
+- **Viewer & player gestures**:
+  - Vertical swipe-down-to-dismiss in `MediaViewerScreen` (when not zoomed) with progressive scale and dim transition.
+  - Adjacent-page Coil 3 image prefetching (automatically skipped in `Data saver` mode).
+  - Double-tap left/right to seek `-10s` / `+10s` (with animated overlay indicator & haptics) and double-tap center to play/pause in `InAppVideoPlayer`.
+  - Loop toggle (`RepeatOne` / `RepeatOff`) with centered replay button when playback ends.
+  - Tactile haptic feedback on Like, Save, Download, and double-tap seek.
+- **Navigation polish**: Smooth reduced-motion-aware fade transitions in `NavHost`, and tapping the already-selected **Discover** tab smoothly scrolls back to the top.
+- **Expanded tests**: Added `ClevelandArtAndFeaturesTest` (6 tests covering mapper CC0 enforcement, `MockWebServer` pagination & `429` handling, color palette extraction, `PlaybackQuality` candidate ordering, saved/history video `detailsResolved` bug regression, and `Content-Range` parsing).
+
+### Fixed
+- **Bookmarked & history video stream resolution bug (`Entities.kt`)**: `SavedMediaEntity.toDomain()` and `ViewHistoryEntity.toMediaItem()` previously set `detailsResolved = true` whenever `fullUrl` (the poster JPG) was non-null, preventing bookmarked NASA/Internet Archive videos from fetching their MP4 `streamUrl` when reopened. In-app videos now require a non-blank `streamUrl` to be considered resolved.
+- **Persist resolved details back to `saved_media` (`MediaDiscoveryRepositoryImpl`)**: Freshly fetched stream URLs, dimensions, and durations are written back to existing `saved_media` rows while preserving bookmark/favorite flags and timestamps.
+- **Wired previously unused settings end-to-end**: `PlaybackQuality` (`AUTO` / `HIGH` / `DATA_SAVER`) now drives `viewerImageCandidateUrls()`, neighbor prefetching, and `ExoPlayerFactory` `DefaultTrackSelector` resolution/bitrate & buffer limits; `autoplayVideoPreviews` (now defaulting to `true`) controls viewer video autoplay.
+- Replaced `android.net.Uri.parse()` with `androidx.core.net.toUri()` in `DownloadScheduler` and surfaced Android Lint warnings as CI annotations.
+
 ## [0.1.1] - 2026-12-06
 
 ### Fixed

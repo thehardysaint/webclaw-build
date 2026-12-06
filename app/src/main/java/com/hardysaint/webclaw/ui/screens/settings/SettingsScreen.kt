@@ -65,6 +65,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hardysaint.webclaw.BuildConfig
 import com.hardysaint.webclaw.core.util.ExternalActions
+import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.DefaultExploreCategories
 import com.hardysaint.webclaw.domain.model.DownloadFolderOption
 import com.hardysaint.webclaw.domain.model.GridDensity
@@ -89,6 +90,7 @@ fun SettingsScreen(
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val providers by viewModel.providerInfos.collectAsStateWithLifecycle()
+    val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var activeDialog by remember { mutableStateOf<InfoDialogType?>(null) }
@@ -219,8 +221,8 @@ fun SettingsScreen(
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SwitchSettingRow(
-                        title = "Autoplay video previews",
-                        subtitle = "Keep disabled to minimize mobile data and battery usage",
+                        title = "Autoplay videos in viewer",
+                        subtitle = "Disable to hold on the video poster until you tap play",
                         checked = prefs.autoplayVideoPreviews,
                         onCheckedChange = viewModel::setAutoplayVideoPreviews
                     )
@@ -312,10 +314,15 @@ fun SettingsScreen(
                         onClick = viewModel::clearBrowsingHistory
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    val cacheSubtitle = when (val bytes = cacheSizeBytes) {
+                        null -> "Calculating cache usage…"
+                        0L -> "Empty · no cached images or responses"
+                        else -> "Using ${FormatUtils.formatFileSize(bytes) ?: "0 B"} · tap to clear"
+                    }
                     NavSettingRow(
                         icon = Icons.Outlined.CleaningServices,
                         title = "Clear image cache",
-                        subtitle = "Frees temporary Coil memory and disk cache",
+                        subtitle = cacheSubtitle,
                         onClick = viewModel::clearImageCache
                     )
                 }

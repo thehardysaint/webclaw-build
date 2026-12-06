@@ -41,6 +41,14 @@ enum class ProviderId(
         requiresApiKey = false,
         apiDocsUrl = "https://api.openverse.org/v1/"
     ),
+    CLEVELAND_ART(
+        id = "cleveland_art",
+        displayName = "Cleveland Museum of Art",
+        shortName = "Cleveland Art",
+        baseUrl = "https://www.clevelandart.org/art/collection/search",
+        requiresApiKey = false,
+        apiDocsUrl = "https://openaccess-api.clevelandart.org/"
+    ),
     UNSPLASH(
         id = "unsplash",
         displayName = "Unsplash",
@@ -81,7 +89,13 @@ enum class ProviderId(
     companion object {
         fun fromId(raw: String): ProviderId? = entries.firstOrNull { it.id.equals(raw, ignoreCase = true) }
 
-        val defaultEnabledIds: Set<ProviderId> = setOf(WIKIMEDIA, NASA, INTERNET_ARCHIVE, OPENVERSE)
+        val defaultEnabledIds: Set<ProviderId> = setOf(
+            WIKIMEDIA,
+            NASA,
+            INTERNET_ARCHIVE,
+            OPENVERSE,
+            CLEVELAND_ART
+        )
     }
 }
 

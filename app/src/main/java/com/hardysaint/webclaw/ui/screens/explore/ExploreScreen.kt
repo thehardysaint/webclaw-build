@@ -172,12 +172,14 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(section.items, key = { "${section.category.id}_${it.id}" }) { item ->
+                                    val cardShape = RoundedCornerShape(15.dp)
                                     Box(
                                         modifier = Modifier
-                                            .width(164.dp)
-                                            .height(122.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .width(168.dp)
+                                            .height(126.dp)
+                                            .clip(cardShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), cardShape)
                                             .clickable {
                                                 viewModel.prepareQueue(section.items)
                                                 onOpenViewer(item)

@@ -72,17 +72,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.gif.repeatCount
 import coil3.request.CachePolicy
@@ -94,6 +98,7 @@ import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.DownloadPermission
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.PlaybackMode
+import com.hardysaint.webclaw.domain.model.PlaybackQuality
 import com.hardysaint.webclaw.ui.components.AddToCollectionSheet
 import com.hardysaint.webclaw.ui.components.ErrorStateView
 import com.hardysaint.webclaw.ui.components.WebClawMediaImage
@@ -114,12 +119,14 @@ fun MediaViewerScreen(
     val selectedCollectionIds by viewModel.selectedItemCollectionIds.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val inPip = LocalInPictureInPicture.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showChrome by remember { mutableStateOf(true) }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
     var showCollectionSheet by remember { mutableStateOf(false) }
+    var dismissDragOffsetY by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
@@ -158,20 +165,70 @@ fun MediaViewerScreen(
                         pageCount = { state.queue.size }
                     )
 
-                    LaunchedEffect(pagerState) {
+                    LaunchedEffect(pagerState, prefs.playbackQuality) {
                         snapshotFlow { pagerState.settledPage }
                             .distinctUntilChanged()
                             .collect { page ->
                                 isCurrentPageZoomed = false
+                                dismissDragOffsetY = 0f
                                 viewModel.onPageSettled(page)
+
+                                // Warm Coil cache for neighboring pages when not in Data Saver mode.
+                                if (prefs.playbackQuality != PlaybackQuality.DATA_SAVER) {
+                                    val loader = SingletonImageLoader.get(context)
+                                    listOf(page + 1, page - 1).forEach { neighborIdx ->
+                                        val neighbor = state.queue.getOrNull(neighborIdx) ?: return@forEach
+                                        val prefetchUrl = neighbor.viewerImageCandidateUrls(prefs.playbackQuality).firstOrNull()
+                                            ?: return@forEach
+                                        loader.enqueue(
+                                            ImageRequest.Builder(context)
+                                                .data(prefetchUrl)
+                                                .build()
+                                        )
+                                    }
+                                }
                             }
+                    }
+
+                    val dismissProgress = (kotlin.math.abs(dismissDragOffsetY) / 480f).coerceIn(0f, 1f)
+                    val dismissModifier = if (!isCurrentPageZoomed && !inPip) {
+                        Modifier
+                            .pointerInput(pagerState.settledPage) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { _, dragAmount ->
+                                        val next = dismissDragOffsetY + dragAmount
+                                        if (next >= 0f || dismissDragOffsetY > 0f) {
+                                            dismissDragOffsetY = next.coerceAtLeast(0f)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (dismissDragOffsetY > 240f) {
+                                            onBack()
+                                        } else {
+                                            dismissDragOffsetY = 0f
+                                        }
+                                    },
+                                    onDragCancel = { dismissDragOffsetY = 0f }
+                                )
+                            }
+                            .graphicsLayer {
+                                translationY = dismissDragOffsetY
+                                val s = 1f - (dismissProgress * 0.14f)
+                                scaleX = s
+                                scaleY = s
+                                alpha = 1f - (dismissProgress * 0.35f)
+                            }
+                    } else {
+                        Modifier
                     }
 
                     HorizontalPager(
                         state = pagerState,
-                        userScrollEnabled = !isCurrentPageZoomed,
+                        userScrollEnabled = !isCurrentPageZoomed && dismissDragOffsetY < 10f,
                         key = { idx -> state.queue[idx].id },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(dismissModifier)
                     ) { pageIndex ->
                         val item = state.queue[pageIndex]
                         val isResolving = item.id in state.resolvingIds
@@ -180,6 +237,7 @@ fun MediaViewerScreen(
                         when (item.playbackMode) {
                             PlaybackMode.IMAGE_VIEWER -> ZoomableImagePage(
                                 item = item,
+                                playbackQuality = prefs.playbackQuality,
                                 onToggleChrome = { showChrome = !showChrome },
                                 onZoomChanged = { zoomed ->
                                     if (pageIndex == pagerState.currentPage) {
@@ -205,8 +263,9 @@ fun MediaViewerScreen(
                                         streamUrl = stream,
                                         posterCandidateUrls = posters,
                                         isActivePage = isActive,
-                                        autoplay = true,
+                                        autoplay = prefs.autoplayVideoPreviews,
                                         mutedByDefault = prefs.muteVideosByDefault,
+                                        playbackQuality = prefs.playbackQuality,
                                         showChrome = showChrome,
                                         exoPlayerFactory = viewModel.exoPlayerFactory,
                                         onToggleChrome = { showChrome = !showChrome },
@@ -379,13 +438,19 @@ fun MediaViewerScreen(
                                         icon = if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                         label = "Like",
                                         tint = if (isFav) MaterialTheme.colorScheme.error else Color.White,
-                                        onClick = { viewModel.toggleFavorite(item) }
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.toggleFavorite(item)
+                                        }
                                     )
                                     ViewerActionButton(
                                         icon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                         label = if (isSaved) "Saved" else "Save",
                                         tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.White,
-                                        onClick = { viewModel.toggleBookmark(item) }
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.toggleBookmark(item)
+                                        }
                                     )
                                     ViewerActionButton(
                                         icon = Icons.Outlined.CollectionsBookmark,
@@ -399,6 +464,7 @@ fun MediaViewerScreen(
                                         icon = Icons.Outlined.Download,
                                         label = "Download",
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (item.downloadPermission == DownloadPermission.ALLOWED) {
                                                 viewModel.enqueueDownload(item)
                                             } else {
@@ -466,6 +532,7 @@ private fun ViewerActionButton(
 @Composable
 private fun ZoomableImagePage(
     item: MediaItem,
+    playbackQuality: PlaybackQuality,
     onToggleChrome: () -> Unit,
     onZoomChanged: (Boolean) -> Unit
 ) {
@@ -484,8 +551,8 @@ private fun ZoomableImagePage(
         )
     }
 
-    val candidates = remember(item.id, item.fullUrl, item.previewUrl, item.thumbnailUrl, item.fileSizeBytes, item.mimeType) {
-        item.viewerImageCandidateUrls()
+    val candidates = remember(item.id, item.fullUrl, item.previewUrl, item.thumbnailUrl, item.fileSizeBytes, item.mimeType, playbackQuality) {
+        item.viewerImageCandidateUrls(playbackQuality)
     }
     var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
     var retryNonce by remember(candidates) { mutableIntStateOf(0) }

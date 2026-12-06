@@ -1,5 +1,10 @@
 package com.hardysaint.webclaw.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,6 +50,7 @@ import com.hardysaint.webclaw.ui.screens.settings.ProvidersScreen
 import com.hardysaint.webclaw.ui.screens.settings.SettingsScreen
 import com.hardysaint.webclaw.ui.screens.viewer.MediaViewerScreen
 import com.hardysaint.webclaw.core.util.RouteIdCodec
+import com.hardysaint.webclaw.ui.theme.LocalReduceMotion
 
 object WebClawRoutes {
     const val DISCOVER = "discover"
@@ -90,8 +96,16 @@ fun WebClawAppScaffold() {
 
     var pendingSearch by remember { mutableStateOf<PendingSearchRequest?>(null) }
     var pendingLibraryTab by remember { mutableIntStateOf(0) }
+    var discoverReselectToken by remember { mutableIntStateOf(0) }
+    val reduceMotion = LocalReduceMotion.current
 
     fun navigateTopLevel(dest: TopLevelDestination) {
+        if (currentRoute == dest.route) {
+            if (dest == TopLevelDestination.DISCOVER) {
+                discoverReselectToken += 1
+            }
+            return
+        }
         navController.navigate(dest.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -133,10 +147,23 @@ fun WebClawAppScaffold() {
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                 NavHost(
                     navController = navController,
-                    startDestination = WebClawRoutes.DISCOVER
+                    startDestination = WebClawRoutes.DISCOVER,
+                    enterTransition = {
+                        if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(180))
+                    },
+                    exitTransition = {
+                        if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(150))
+                    },
+                    popEnterTransition = {
+                        if (reduceMotion) EnterTransition.None else fadeIn(animationSpec = tween(160))
+                    },
+                    popExitTransition = {
+                        if (reduceMotion) ExitTransition.None else fadeOut(animationSpec = tween(140))
+                    }
                 ) {
                     composable(WebClawRoutes.DISCOVER) {
                         DiscoverScreen(
+                            reselectToken = discoverReselectToken,
                             onOpenViewer = { navController.navigate(WebClawRoutes.viewer(it.id)) },
                             onOpenDetails = { navController.navigate(WebClawRoutes.details(it.id)) },
                             onOpenSearch = { navigateTopLevel(TopLevelDestination.SEARCH) },

@@ -13,6 +13,7 @@ import com.hardysaint.webclaw.data.network.HttpsRedirectInterceptor
 import com.hardysaint.webclaw.data.network.ProviderApiCredentials
 import com.hardysaint.webclaw.data.network.TransientRetryInterceptor
 import com.hardysaint.webclaw.data.network.UserAgentInterceptor
+import com.hardysaint.webclaw.data.network.api.ClevelandArtApi
 import com.hardysaint.webclaw.data.network.api.GiphyApi
 import com.hardysaint.webclaw.data.network.api.InternetArchiveApi
 import com.hardysaint.webclaw.data.network.api.NasaApi
@@ -21,6 +22,7 @@ import com.hardysaint.webclaw.data.network.api.PixabayApi
 import com.hardysaint.webclaw.data.network.api.UnsplashApi
 import com.hardysaint.webclaw.data.network.api.WikimediaApi
 import com.hardysaint.webclaw.data.network.api.YouTubeApi
+import com.hardysaint.webclaw.data.provider.ClevelandArtProvider
 import com.hardysaint.webclaw.data.provider.DefaultProviderRegistry
 import com.hardysaint.webclaw.data.provider.GiphyProvider
 import com.hardysaint.webclaw.data.provider.InternetArchiveProvider
@@ -216,6 +218,10 @@ object NetworkModule {
         buildRetrofit("https://api.openverse.org/", client, json).create(OpenverseApi::class.java)
 
     @Provides @Singleton
+    fun provideClevelandArtApi(@ApiHttpClient client: OkHttpClient, json: Json): ClevelandArtApi =
+        buildRetrofit("https://openaccess-api.clevelandart.org/", client, json).create(ClevelandArtApi::class.java)
+
+    @Provides @Singleton
     fun provideUnsplashApi(@ApiHttpClient client: OkHttpClient, json: Json): UnsplashApi =
         buildRetrofit("https://api.unsplash.com/", client, json).create(UnsplashApi::class.java)
 
@@ -263,6 +269,7 @@ object ProviderModule {
         nasa: NasaProvider,
         archive: InternetArchiveProvider,
         openverse: OpenverseProvider,
+        clevelandArt: ClevelandArtProvider,
         unsplash: UnsplashProvider,
         pixabay: PixabayProvider,
         giphy: GiphyProvider,
@@ -272,6 +279,7 @@ object ProviderModule {
         nasa,
         archive,
         openverse,
+        clevelandArt,
         unsplash,
         pixabay,
         giphy,

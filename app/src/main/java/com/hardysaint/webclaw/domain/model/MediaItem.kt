@@ -106,15 +106,21 @@ data class MediaItem(
 
     /**
      * Ordered, deduplicated candidate URLs for the full-screen image viewer.
-     * Prefers crisp high-resolution previews before multi-megabyte originals to avoid OOM/timeouts,
-     * while always keeping [thumbnailUrl] as a guaranteed last-resort fallback.
+     * Respects [quality] (`DATA_SAVER` prefers thumbnails/previews, `HIGH` prefers originals up to
+     * 16 MB, `AUTO` avoids multi-megabyte >8 MB originals on first load) while always keeping
+     * [thumbnailUrl] as a guaranteed last-resort fallback.
      */
-    fun viewerImageCandidateUrls(): List<String> {
-        val isLargeOriginal = (fileSizeBytes ?: 0L) > 8_000_000L
+    fun viewerImageCandidateUrls(quality: PlaybackQuality = PlaybackQuality.AUTO): List<String> {
+        val sizeBytes = fileSizeBytes ?: 0L
         val isSvg = mimeType == "image/svg+xml"
         val raw = when {
             isSvg -> listOf(previewUrl, thumbnailUrl, fullUrl)
-            isLargeOriginal -> listOf(previewUrl, thumbnailUrl, fullUrl)
+            quality == PlaybackQuality.DATA_SAVER -> listOf(thumbnailUrl, previewUrl, fullUrl)
+            quality == PlaybackQuality.HIGH -> {
+                if (sizeBytes > 16_000_000L) listOf(previewUrl, fullUrl, thumbnailUrl)
+                else listOf(fullUrl, previewUrl, thumbnailUrl)
+            }
+            sizeBytes > 8_000_000L -> listOf(previewUrl, thumbnailUrl, fullUrl)
             else -> listOf(fullUrl, previewUrl, thumbnailUrl)
         }
         return raw.mapNotNull { candidate ->

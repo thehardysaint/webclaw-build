@@ -133,6 +133,7 @@ class DownloadRepositoryImpl @Inject constructor(
         if (deleteLocalFile && !entity.localUri.isNullOrBlank()) {
             scheduler.deleteLocalFile(entity.localUri)
         }
+        scheduler.deletePartialFile(downloadId)
         downloadDao.deleteById(downloadId)
     }
 

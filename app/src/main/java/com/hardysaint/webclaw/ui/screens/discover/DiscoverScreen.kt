@@ -66,6 +66,7 @@ import com.hardysaint.webclaw.ui.components.WebClawWordmark
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(
+    reselectToken: Int = 0,
     onOpenViewer: (MediaItem) -> Unit,
     onOpenDetails: (MediaItem) -> Unit,
     onOpenSearch: () -> Unit,
@@ -96,6 +97,12 @@ fun DiscoverScreen(
 
     LaunchedEffect(state.selectedMediaType, state.sortOption) {
         if (gridState.firstVisibleItemIndex > 0) {
+            gridState.animateScrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(reselectToken) {
+        if (reselectToken > 0) {
             gridState.animateScrollToItem(0)
         }
     }

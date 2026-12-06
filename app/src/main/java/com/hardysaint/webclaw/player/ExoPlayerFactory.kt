@@ -9,7 +9,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.hardysaint.webclaw.di.StreamHttpClient
+import com.hardysaint.webclaw.domain.model.PlaybackQuality
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -20,19 +22,45 @@ class ExoPlayerFactory @Inject constructor(
     @StreamHttpClient private val okHttpClient: OkHttpClient
 ) {
     @OptIn(UnstableApi::class)
-    fun create(context: Context, muted: Boolean = false): ExoPlayer {
+    fun create(
+        context: Context,
+        muted: Boolean = false,
+        quality: PlaybackQuality = PlaybackQuality.AUTO
+    ): ExoPlayer {
         val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient as Call.Factory)
         val mediaSourceFactory = DefaultMediaSourceFactory(context)
             .setDataSourceFactory(dataSourceFactory)
 
+        val (minBufferMs, maxBufferMs, startBufferMs) = when (quality) {
+            PlaybackQuality.DATA_SAVER -> Triple(4_000, 14_000, 1_200)
+            PlaybackQuality.AUTO -> Triple(8_000, 30_000, 1_500)
+            PlaybackQuality.HIGH -> Triple(12_000, 45_000, 2_000)
+        }
+
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 8_000,
-                /* maxBufferMs = */ 30_000,
-                /* bufferForPlaybackMs = */ 1_500,
+                /* minBufferMs = */ minBufferMs,
+                /* maxBufferMs = */ maxBufferMs,
+                /* bufferForPlaybackMs = */ startBufferMs,
                 /* bufferForPlaybackAfterRebufferMs = */ 3_000
             )
             .build()
+
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = when (quality) {
+                PlaybackQuality.DATA_SAVER -> buildUponParameters()
+                    .setMaxVideoSize(854, 480)
+                    .setMaxVideoBitrate(1_200_000)
+                    .build()
+                PlaybackQuality.AUTO -> buildUponParameters()
+                    .setMaxVideoSize(1920, 1080)
+                    .build()
+                PlaybackQuality.HIGH -> buildUponParameters()
+                    .clearVideoSizeConstraints()
+                    .clearViewportSizeConstraints()
+                    .build()
+            }
+        }
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -40,6 +68,7 @@ class ExoPlayerFactory @Inject constructor(
             .build()
 
         return ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)

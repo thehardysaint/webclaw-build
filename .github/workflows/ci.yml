@@ -105,6 +105,16 @@ jobs:
                       print(f"::error file={f},line={ln},title={iid}::{msg}")
                   else:
                       print(f"::error title={iid}::{msg}")
+              for iss in warns[:15]:
+                  iid = iss.attrib.get("id", "Lint")
+                  msg = iss.attrib.get("message", "").replace("\n", " ").replace("%", "%25")[:220]
+                  loc = iss.find("location")
+                  f = (loc.attrib.get("file", "") if loc is not None else "").replace(cwd, "")
+                  ln = loc.attrib.get("line", "1") if loc is not None else "1"
+                  if f:
+                      print(f"::warning file={f},line={ln},title={iid}::{msg}")
+                  else:
+                      print(f"::warning title={iid}::{msg}")
           PY
 
       - name: Assemble debug & unsigned release APKs (verify R8)

@@ -317,6 +317,7 @@ fun providerAccentColor(providerId: ProviderId): Color = when (providerId) {
     ProviderId.NASA -> BadgeAnim
     ProviderId.INTERNET_ARCHIVE -> ClawAmber
     ProviderId.OPENVERSE -> ClawIndigo
+    ProviderId.CLEVELAND_ART -> Color(0xFF52D6A0)
     ProviderId.UNSPLASH -> Color(0xFFD0D7E5)
     ProviderId.PIXABAY -> BadgeWall
     ProviderId.GIPHY -> BadgeGif
