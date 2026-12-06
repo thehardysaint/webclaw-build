@@ -2,7 +2,9 @@ package com.hardysaint.webclaw.ui.screens.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hardysaint.webclaw.data.network.RuntimeCredentialsHolder
 import com.hardysaint.webclaw.domain.model.AppPreferences
+import com.hardysaint.webclaw.domain.model.ServiceCredentials
 import com.hardysaint.webclaw.domain.model.AspectRatioFilter
 import com.hardysaint.webclaw.domain.model.DateFilter
 import com.hardysaint.webclaw.domain.model.MediaCollection
@@ -62,8 +64,11 @@ class SearchViewModel @Inject constructor(
     private val historyRepository: HistoryRepository,
     private val downloadRepository: DownloadRepository,
     preferencesRepository: PreferencesRepository,
-    private val deduplicateUseCase: DeduplicateMediaUseCase
+    private val deduplicateUseCase: DeduplicateMediaUseCase,
+    credentialsHolder: RuntimeCredentialsHolder = RuntimeCredentialsHolder()
 ) : ViewModel() {
+
+    val credentials: StateFlow<ServiceCredentials> = credentialsHolder.state
 
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
@@ -106,7 +111,7 @@ class SearchViewModel @Inject constructor(
         sortOption: SortOption = SortOption.RELEVANCE
     ) {
         val clean = query.trim()
-        if (clean.isBlank()) return
+        if (clean.isBlank() && providers.isEmpty() && mediaType == null) return
         val newFilters = SearchFilters(
             mediaType = mediaType,
             orientation = orientation,
@@ -114,7 +119,7 @@ class SearchViewModel @Inject constructor(
             sortOption = sortOption
         )
         _uiState.update { it.copy(queryInput = clean, filters = newFilters) }
-        executeSearch(clean, newFilters)
+        executeSearch(clean, newFilters, recordHistory = clean.isNotBlank())
     }
 
     fun onQueryChanged(input: String) {
@@ -190,7 +195,7 @@ class SearchViewModel @Inject constructor(
     fun updateFilters(filters: SearchFilters) {
         _uiState.update { it.copy(filters = filters) }
         val q = _uiState.value.submittedQuery.ifBlank { _uiState.value.queryInput.trim() }
-        if (q.isNotBlank() && _uiState.value.hasSearched) {
+        if (_uiState.value.hasSearched && (q.isNotBlank() || filters.providers.isNotEmpty() || filters.mediaType != null)) {
             executeSearch(q, filters, recordHistory = false)
         }
     }
@@ -201,7 +206,10 @@ class SearchViewModel @Inject constructor(
 
     fun retry() {
         val q = _uiState.value.submittedQuery.ifBlank { _uiState.value.queryInput.trim() }
-        if (q.isNotBlank()) executeSearch(q, _uiState.value.filters, recordHistory = false)
+        val f = _uiState.value.filters
+        if (q.isNotBlank() || f.providers.isNotEmpty() || f.mediaType != null) {
+            executeSearch(q, f, recordHistory = false)
+        }
     }
 
     private fun executeSearch(query: String, filters: SearchFilters, recordHistory: Boolean = true) {
@@ -217,7 +225,7 @@ class SearchViewModel @Inject constructor(
                     suggestions = emptyList()
                 )
             }
-            if (recordHistory) {
+            if (recordHistory && query.isNotBlank()) {
                 historyRepository.recordSearch(query)
             }
 

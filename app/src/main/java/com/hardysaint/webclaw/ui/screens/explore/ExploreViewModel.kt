@@ -2,11 +2,13 @@ package com.hardysaint.webclaw.ui.screens.explore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hardysaint.webclaw.data.network.RuntimeCredentialsHolder
 import com.hardysaint.webclaw.domain.model.DefaultExploreCategories
 import com.hardysaint.webclaw.domain.model.ExploreCategory
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.ProviderInfo
 import com.hardysaint.webclaw.domain.model.SearchFilters
+import com.hardysaint.webclaw.domain.model.ServiceCredentials
 import com.hardysaint.webclaw.domain.repository.MediaDiscoveryRepository
 import com.hardysaint.webclaw.domain.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,8 +40,11 @@ data class ExploreUiState(
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
     private val discoveryRepository: MediaDiscoveryRepository,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    credentialsHolder: RuntimeCredentialsHolder = RuntimeCredentialsHolder()
 ) : ViewModel() {
+
+    val credentials: StateFlow<ServiceCredentials> = credentialsHolder.state
 
     private val _previewItems = MutableStateFlow<Map<String, List<MediaItem>>>(emptyMap())
     private val _isRefreshing = MutableStateFlow(false)

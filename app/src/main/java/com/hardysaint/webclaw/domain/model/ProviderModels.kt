@@ -1,5 +1,7 @@
 package com.hardysaint.webclaw.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class ProviderId(
     val id: String,
     val displayName: String,
@@ -7,7 +9,9 @@ enum class ProviderId(
     val baseUrl: String,
     val requiresApiKey: Boolean,
     val apiKeyPropertyName: String? = null,
-    val apiDocsUrl: String
+    val apiDocsUrl: String,
+    val supportsOptionalAuth: Boolean = false,
+    val categoryLabel: String = "Open Archive"
 ) {
     WIKIMEDIA(
         id = "wikimedia",
@@ -15,7 +19,8 @@ enum class ProviderId(
         shortName = "Wikimedia",
         baseUrl = "https://commons.wikimedia.org",
         requiresApiKey = false,
-        apiDocsUrl = "https://www.mediawiki.org/wiki/API:Main_page"
+        apiDocsUrl = "https://www.mediawiki.org/wiki/API:Main_page",
+        categoryLabel = "Open Archive"
     ),
     NASA(
         id = "nasa",
@@ -23,7 +28,8 @@ enum class ProviderId(
         shortName = "NASA",
         baseUrl = "https://images.nasa.gov",
         requiresApiKey = false,
-        apiDocsUrl = "https://images.nasa.gov/docs/images.nasa.gov_api_docs.pdf"
+        apiDocsUrl = "https://images.nasa.gov/docs/images.nasa.gov_api_docs.pdf",
+        categoryLabel = "Open Archive"
     ),
     INTERNET_ARCHIVE(
         id = "internet_archive",
@@ -31,7 +37,8 @@ enum class ProviderId(
         shortName = "Archive",
         baseUrl = "https://archive.org",
         requiresApiKey = false,
-        apiDocsUrl = "https://archive.org/developers/"
+        apiDocsUrl = "https://archive.org/developers/",
+        categoryLabel = "Open Archive"
     ),
     OPENVERSE(
         id = "openverse",
@@ -39,7 +46,8 @@ enum class ProviderId(
         shortName = "Openverse",
         baseUrl = "https://openverse.org",
         requiresApiKey = false,
-        apiDocsUrl = "https://api.openverse.org/v1/"
+        apiDocsUrl = "https://api.openverse.org/v1/",
+        categoryLabel = "Open Archive"
     ),
     CLEVELAND_ART(
         id = "cleveland_art",
@@ -47,7 +55,67 @@ enum class ProviderId(
         shortName = "Cleveland Art",
         baseUrl = "https://www.clevelandart.org/art/collection/search",
         requiresApiKey = false,
-        apiDocsUrl = "https://openaccess-api.clevelandart.org/"
+        apiDocsUrl = "https://openaccess-api.clevelandart.org/",
+        categoryLabel = "Museum"
+    ),
+    YOUTUBE(
+        id = "youtube",
+        displayName = "YouTube",
+        shortName = "YouTube",
+        baseUrl = "https://www.youtube.com",
+        requiresApiKey = false,
+        apiKeyPropertyName = "YOUTUBE_API_KEY",
+        apiDocsUrl = "https://developers.google.com/youtube/v3",
+        supportsOptionalAuth = true,
+        categoryLabel = "Video"
+    ),
+    DAILYMOTION(
+        id = "dailymotion",
+        displayName = "Dailymotion",
+        shortName = "Dailymotion",
+        baseUrl = "https://www.dailymotion.com",
+        requiresApiKey = false,
+        apiDocsUrl = "https://developers.dailymotion.com/",
+        categoryLabel = "Video"
+    ),
+    PEERTUBE(
+        id = "peertube",
+        displayName = "PeerTube (SepiaSearch)",
+        shortName = "PeerTube",
+        baseUrl = "https://sepiasearch.org",
+        requiresApiKey = false,
+        apiDocsUrl = "https://docs.joinpeertube.org/api-rest-reference.html",
+        categoryLabel = "Video"
+    ),
+    BLUESKY(
+        id = "bluesky",
+        displayName = "Bluesky",
+        shortName = "Bluesky",
+        baseUrl = "https://bsky.app",
+        requiresApiKey = false,
+        apiDocsUrl = "https://docs.bsky.app/",
+        supportsOptionalAuth = true,
+        categoryLabel = "Social"
+    ),
+    MASTODON(
+        id = "mastodon",
+        displayName = "Mastodon",
+        shortName = "Mastodon",
+        baseUrl = "https://mastodon.social",
+        requiresApiKey = false,
+        apiDocsUrl = "https://docs.joinmastodon.org/api/",
+        supportsOptionalAuth = true,
+        categoryLabel = "Social"
+    ),
+    LEMMY(
+        id = "lemmy",
+        displayName = "Lemmy",
+        shortName = "Lemmy",
+        baseUrl = "https://lemmy.world",
+        requiresApiKey = false,
+        apiDocsUrl = "https://join-lemmy.org/docs/contributors/04-api.html",
+        supportsOptionalAuth = true,
+        categoryLabel = "Community"
     ),
     UNSPLASH(
         id = "unsplash",
@@ -56,7 +124,9 @@ enum class ProviderId(
         baseUrl = "https://unsplash.com",
         requiresApiKey = true,
         apiKeyPropertyName = "UNSPLASH_ACCESS_KEY",
-        apiDocsUrl = "https://unsplash.com/developers"
+        apiDocsUrl = "https://unsplash.com/developers",
+        supportsOptionalAuth = true,
+        categoryLabel = "Stock"
     ),
     PIXABAY(
         id = "pixabay",
@@ -65,7 +135,9 @@ enum class ProviderId(
         baseUrl = "https://pixabay.com",
         requiresApiKey = true,
         apiKeyPropertyName = "PIXABAY_API_KEY",
-        apiDocsUrl = "https://pixabay.com/api/docs/"
+        apiDocsUrl = "https://pixabay.com/api/docs/",
+        supportsOptionalAuth = true,
+        categoryLabel = "Stock"
     ),
     GIPHY(
         id = "giphy",
@@ -74,16 +146,9 @@ enum class ProviderId(
         baseUrl = "https://giphy.com",
         requiresApiKey = true,
         apiKeyPropertyName = "GIPHY_API_KEY",
-        apiDocsUrl = "https://developers.giphy.com/"
-    ),
-    YOUTUBE(
-        id = "youtube",
-        displayName = "YouTube",
-        shortName = "YouTube",
-        baseUrl = "https://www.youtube.com",
-        requiresApiKey = true,
-        apiKeyPropertyName = "YOUTUBE_API_KEY",
-        apiDocsUrl = "https://developers.google.com/youtube/v3"
+        apiDocsUrl = "https://developers.giphy.com/",
+        supportsOptionalAuth = true,
+        categoryLabel = "GIFs"
     );
 
     companion object {
@@ -94,7 +159,13 @@ enum class ProviderId(
             NASA,
             INTERNET_ARCHIVE,
             OPENVERSE,
-            CLEVELAND_ART
+            CLEVELAND_ART,
+            YOUTUBE,
+            DAILYMOTION,
+            PEERTUBE,
+            BLUESKY,
+            MASTODON,
+            LEMMY
         )
     }
 }
@@ -111,10 +182,11 @@ enum class ProviderCapability {
 
 enum class ProviderStatus(val label: String) {
     AVAILABLE("Ready"),
-    REQUIRES_API_KEY("API key needed"),
+    REQUIRES_API_KEY("API key optional"),
     DISABLED("Disabled")
 }
 
+@Immutable
 data class ProviderInfo(
     val id: ProviderId,
     val description: String,
@@ -122,7 +194,8 @@ data class ProviderInfo(
     val capabilities: Set<ProviderCapability>,
     val status: ProviderStatus,
     val licenseSummary: String,
-    val playbackNote: String? = null
+    val playbackNote: String? = null,
+    val authModeBadge: String? = null
 )
 
 sealed class ProviderError(
@@ -131,7 +204,7 @@ sealed class ProviderError(
     val isRetryable: Boolean
 ) {
     class MissingApiKey(providerId: ProviderId) :
-        ProviderError(providerId, "${providerId.displayName} requires an API key (${providerId.apiKeyPropertyName})", false)
+        ProviderError(providerId, "${providerId.displayName} requires an optional API key (${providerId.apiKeyPropertyName})", false)
 
     class RateLimited(providerId: ProviderId, detail: String? = null) :
         ProviderError(providerId, detail ?: "${providerId.displayName} rate limit reached. Try again shortly.", true)

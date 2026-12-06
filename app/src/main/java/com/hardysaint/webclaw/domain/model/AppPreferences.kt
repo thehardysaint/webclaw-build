@@ -1,5 +1,7 @@
 package com.hardysaint.webclaw.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class ThemeMode(val label: String) {
     DARK("Dark"),
     LIGHT("Light"),
@@ -24,6 +26,7 @@ enum class DownloadFolderOption(val label: String, val relativeDir: String) {
     APP_PRIVATE("App-private storage", "App/Downloads")
 }
 
+@Immutable
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val gridDensity: GridDensity = GridDensity.COMFORTABLE,

@@ -19,6 +19,9 @@ This roadmap tracks WebClaw's incremental progress from initial native Android f
 - [x] Zero-key provider: **Internet Archive** (advanced search, sorting, `/metadata/{id}` file resolution)
 - [x] Zero-key provider: **Openverse** (openly licensed image catalog search, orientation/size/category mapping, details)
 - [x] Zero-key provider: **Cleveland Museum of Art Open Access** (CC0 1.0 paintings, prints, drawings & museum photography with direct CDN images)
+- [x] Zero-key / hybrid providers: **YouTube** (official public Atom XML channel feeds + optional Data API v3 key), **Dailymotion** (public Data API), **PeerTube / SepiaSearch**, **Bluesky** (public AT Protocol feeds + optional App Password global search), **Mastodon** (customizable ActivityPub instance + optional Bearer token), and **Lemmy** (customizable federated community instance)
+- [x] Social & video clients direct launch hub (**YouTube, TikTok, X/Twitter, Reddit, Instagram, Twitch, Pinterest, Vimeo**) with optional custom HTTPS frontend base URLs and in-app local credential settings
+- [x] Scroll performance & lag overhaul (draw-phase shimmer, hardware/inexact Coil decode caps, `@Immutable` domain models, multi-provider straggler cutoff, `Dispatchers.Default` aggregation)
 - [x] Optional API-key providers implemented (`Unsplash`, `Pixabay`, `GIPHY`, `YouTube`) with safe `local.properties` / env-var injection and `REQUIRES_API_KEY` status indicators
 - [x] Infinite-scrolling masonry `Discover` feed with pull-to-refresh, media-type filters, sort selector, and cross-provider deduplication
 - [x] Universal `Search` with filters (type, source, orientation, minimum resolution, aspect ratio, date range, sort), suggestions, and history

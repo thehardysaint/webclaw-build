@@ -87,9 +87,9 @@ app/src/main/java/com/hardysaint/webclaw/
 ├── data/
 │   ├── database/                # Room entities, DAOs, WebClawDatabase
 │   ├── datastore/               # PreferencesRepositoryImpl (DataStore)
-│   ├── network/                 # UserAgentInterceptor, MediaNetworkInterceptors, ProviderErrorMapper, 9 Retrofit APIs & DTOs
-│   ├── mapper/                  # Strict mappers (no fabricated metadata, HTML cleaning, HTTPS enforcement)
-│   ├── provider/                # 9 MediaProvider implementations (5 zero-key + 4 optional-key) + DefaultProviderRegistry
+│   ├── network/                 # UserAgentInterceptor, MediaNetworkInterceptors, RuntimeCredentialsHolder, 14 Retrofit APIs & DTOs
+│   ├── mapper/                  # Strict mappers + XXE-safe YouTubeFeedParser (no fabricated metadata, HTTPS enforcement)
+│   ├── provider/                # 14 MediaProvider implementations (11 zero-key/hybrid + 3 optional-key) + DefaultProviderRegistry
 │   └── repository/              # MediaSessionStore + Repository implementations
 ├── download/                    # DownloadScheduler, MediaDownloadWorker (@HiltWorker), DownloadNotificationHelper
 ├── player/                      # ExoPlayerFactory (OkHttpDataSource + memory-conscious LoadControl)
@@ -137,9 +137,11 @@ The debug APK is generated at:
 
 ## Optional API Credential Configuration
 
-Wikimedia Commons, NASA Images, Internet Archive, Openverse, and the Cleveland Museum of Art (CC0 Open Access) work immediately **with zero credentials**.
+Wikimedia Commons, NASA Images, Internet Archive, Openverse, Cleveland Museum of Art (CC0), YouTube (public Atom XML channel feeds), Dailymotion, PeerTube (SepiaSearch), Bluesky (public AT Protocol feeds), Mastodon, and Lemmy work immediately **with zero registration or credentials**.
 
-To enable the optional API-key-backed providers, copy `local.properties.example` to `local.properties` (which is `.gitignore`d and **must never be committed**) and populate whichever keys you want:
+Closed platforms (**TikTok, X / Twitter, Reddit, Instagram, Twitch, Pinterest, Vimeo**) are accessible via one-tap direct launch cards in **Explore** and the **"Open on:"** strip in **Search**, with optional custom HTTPS frontend URL overrides.
+
+All optional API keys (**YouTube Data API v3** for global search, **Unsplash**, **Pixabay**, **GIPHY**), optional **Bluesky** App Password sign-in (for full global keyword search), custom **Mastodon/Lemmy** server hosts, and custom **YouTube** `UC…` channel IDs can now be configured **directly inside the app** (**Settings → Sources & optional sign-in**) — stored locally on device with no APK rebuild required. You may also copy `local.properties.example` to `local.properties` (`.gitignore`d) for build-time defaults:
 
 ```properties
 UNSPLASH_ACCESS_KEY=your_unsplash_access_key
@@ -167,6 +169,7 @@ Official key registration pages:
   - `RepositoryAndUseCasesTest` — Cross-provider deduplication, similar-query builder, multi-provider failure isolation, client-side resolution filtering, pagination cursors, and download permission/duplicate/cancel/retry logic.
   - `MediaPreviewPipelineTest` — URL percent-encoding & UTM stripping, Wikimedia `$wgThumbnailSteps` normalization & direct thumbs, Openverse proxy bypass, Ogg Theora external-only routing, NASA/Archive enrichment, candidate URLs, and `MockWebServer` interceptor retries/redirects.
   - `ClevelandArtAndFeaturesTest` — Cleveland Museum of Art CC0 enforcement & `MockWebServer` pagination/rate-limit handling, on-device `ColorPaletteExtractor`, `PlaybackQuality` candidate ordering, saved/history video `detailsResolved` checks, and `Content-Range` header parsing.
+  - `SocialAndVideoProvidersTest` — `YouTubeFeedParser` Atom XML parsing, `PeerTube` mapper & `MockWebServer` pagination, `Dailymotion` mapper, `Bluesky` `recordWithMedia`/`handle.invalid`/NSFW label filtering, `Mastodon` GIFV & hashtag parsing, `Lemmy` direct media mapping, `ExternalPlatformCatalog` HTTPS frontend validation, and `RuntimeCredentialsHolder` live overrides.
   - `ViewModelsTest` — `DiscoverViewModel`, `SearchViewModel`, and `ExploreViewModel` state transitions, concurrent refresh handling, pagination deduplication, search history recording/clearing, error & retry flows.
 - **Android Instrumented Tests** (`./gradlew connectedDebugAndroidTest`, requires emulator/device):
   - `WebClawDatabaseTest` — In-memory Room persistence tests for bookmarks, favorites, collections, rename/delete, and cross-reference cleanup.

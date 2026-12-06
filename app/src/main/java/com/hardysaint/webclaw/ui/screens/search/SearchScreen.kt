@@ -22,11 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
@@ -54,6 +56,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -75,6 +79,7 @@ import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.domain.model.AspectRatioFilter
 import com.hardysaint.webclaw.domain.model.DateFilter
 import com.hardysaint.webclaw.domain.model.DownloadPermission
+import com.hardysaint.webclaw.domain.model.ExternalPlatformCatalog
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.MediaOrientation
 import com.hardysaint.webclaw.domain.model.MediaType
@@ -111,6 +116,7 @@ fun SearchScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val providerInfos by viewModel.providerInfos.collectAsStateWithLifecycle()
+    val credentials by viewModel.credentials.collectAsStateWithLifecycle()
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
@@ -126,9 +132,12 @@ fun SearchScreen(
     var collectionTarget by remember { mutableStateOf<MediaItem?>(null) }
 
     LaunchedEffect(initialQuery, initialMediaType, initialOrientation, initialProviders, initialSort) {
-        if (!initialQuery.isNullOrBlank()) {
+        val hasTarget = !initialQuery.isNullOrBlank() ||
+            initialProviders.isNotEmpty() ||
+            initialMediaType != null
+        if (hasTarget) {
             viewModel.applyExternalQuery(
-                query = initialQuery,
+                query = initialQuery.orEmpty(),
                 mediaType = initialMediaType,
                 orientation = initialOrientation,
                 providers = initialProviders,
@@ -289,6 +298,62 @@ fun SearchScreen(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
                                 Text("Reset", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+
+                // Direct one-tap search launch strip for YouTube, TikTok, X, Reddit, Instagram & more
+                val activeQueryText = state.submittedQuery.ifBlank { state.queryInput.trim() }
+                if (activeQueryText.isNotBlank()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    ) {
+                        item(key = "ext_label") {
+                            Text(
+                                text = "Open on:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        items(ExternalPlatformCatalog.quickSearchStrip, key = { "ext_${it.id}" }) { plat ->
+                            val customBase = credentials.customFrontendFor(plat.id)
+                            Surface(
+                                onClick = {
+                                    ExternalActions.openExternalUrl(
+                                        context,
+                                        plat.buildSearchUrl(activeQueryText, customBase)
+                                    )
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(plat.accentHex))
+                                    )
+                                    Text(
+                                        text = plat.shortName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
                             }
                         }
                     }

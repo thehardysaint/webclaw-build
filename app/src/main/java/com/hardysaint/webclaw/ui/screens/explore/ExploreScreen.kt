@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,18 +43,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.hardysaint.webclaw.ui.components.WebClawMediaImage
+import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.domain.model.ExploreCategory
+import com.hardysaint.webclaw.domain.model.ExternalPlatform
+import com.hardysaint.webclaw.domain.model.ExternalPlatformCatalog
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.MediaType
 import com.hardysaint.webclaw.domain.model.ProviderStatus
+import com.hardysaint.webclaw.domain.model.SortOption
 import com.hardysaint.webclaw.ui.components.MediaTypeBadge
 import com.hardysaint.webclaw.ui.components.ShimmerBox
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
+
+private val SpotlightCardShape = RoundedCornerShape(15.dp)
+private val ClientHubCardShape = RoundedCornerShape(15.dp)
+private val SpotlightScrimBrush = Brush.verticalGradient(
+    colors = listOf(Color.Transparent, Color(0xCC0A0C10)),
+    startY = 120f
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +78,8 @@ fun ExploreScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val providers by viewModel.providerInfos.collectAsStateWithLifecycle()
+    val credentials by viewModel.credentials.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -81,7 +96,7 @@ fun ExploreScreen(
                 Column {
                     Text("Explore", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "Browse by category & public media archive",
+                        "Open archives, social feeds & clients · no login required",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -128,6 +143,66 @@ fun ExploreScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                // Social & Video Clients Hub (no registration required; optional sign-in / custom frontends)
+                item(key = "clients_hub") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Clients & Social Platforms", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    "YouTube, TikTok, X, Reddit, Bluesky, Mastodon, Lemmy & more — no login required",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = onOpenProviders) {
+                                Text("Configure")
+                            }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(ExternalPlatformCatalog.all, key = { "plat_${it.id}" }) { platform ->
+                                val customBase = credentials.customFrontendFor(platform.id)
+                                PlatformHubCard(
+                                    platform = platform,
+                                    hasCustomFrontend = customBase != null,
+                                    onPrimaryClick = {
+                                        val nativeId = platform.nativeProviderId
+                                        if (nativeId != null) {
+                                            onOpenCategory(
+                                                ExploreCategory(
+                                                    id = "client_${platform.id}",
+                                                    title = platform.name,
+                                                    subtitle = platform.tagline,
+                                                    query = "",
+                                                    feedLabel = platform.accessBadge,
+                                                    accentHex = platform.accentHex,
+                                                    preferredProviders = setOf(nativeId),
+                                                    sortOption = SortOption.TRENDING
+                                                ),
+                                                ""
+                                            )
+                                        } else {
+                                            ExternalActions.openExternalUrl(context, platform.buildBrowseUrl(customBase))
+                                        }
+                                    },
+                                    onOpenExternal = {
+                                        ExternalActions.openExternalUrl(context, platform.buildBrowseUrl(customBase))
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Live spotlights from real providers
                 items(state.previews, key = { "spot_${it.category.id}" }) { section ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,14 +247,13 @@ fun ExploreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(section.items, key = { "${section.category.id}_${it.id}" }) { item ->
-                                    val cardShape = RoundedCornerShape(15.dp)
                                     Box(
                                         modifier = Modifier
                                             .width(168.dp)
                                             .height(126.dp)
-                                            .clip(cardShape)
+                                            .clip(SpotlightCardShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), cardShape)
+                                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), SpotlightCardShape)
                                             .clickable {
                                                 viewModel.prepareQueue(section.items)
                                                 onOpenViewer(item)
@@ -190,17 +264,13 @@ fun ExploreScreen(
                                             contentDescription = item.title,
                                             contentScale = ContentScale.Crop,
                                             fallbackLabel = item.mediaType.shortBadge,
+                                            maxDecodePx = 380,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        colors = listOf(Color.Transparent, Color(0xCC0A0C10)),
-                                                        startY = 120f
-                                                    )
-                                                )
+                                                .background(SpotlightScrimBrush)
                                         )
                                         if (item.mediaType != MediaType.IMAGE) {
                                             MediaTypeBadge(
@@ -418,3 +488,83 @@ private fun CategoryCard(
         }
     }
 }
+
+@Composable
+private fun PlatformHubCard(
+    platform: ExternalPlatform,
+    hasCustomFrontend: Boolean,
+    onPrimaryClick: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    val accent = Color(platform.accentHex)
+    val isLiveInApp = platform.nativeProviderId != null
+    Column(
+        modifier = Modifier
+            .width(154.dp)
+            .clip(ClientHubCardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = 0.75.dp,
+                color = if (isLiveInApp) accent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
+                shape = ClientHubCardShape
+            )
+            .clickable(onClick = onPrimaryClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Text(
+                    text = platform.shortName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = "Open ${platform.name}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(15.dp)
+                    .clickable(onClick = onOpenExternal)
+            )
+        }
+        Text(
+            text = platform.tagline,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = if (isLiveInApp) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Text(
+                text = if (hasCustomFrontend) "Custom URL" else platform.accessBadge,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isLiveInApp) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+

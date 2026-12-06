@@ -1,10 +1,21 @@
 package com.hardysaint.webclaw.data.network.api
 
 import kotlinx.serialization.Serializable
+import okhttp3.ResponseBody
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Query
+import retrofit2.http.Url
 
 interface YouTubeApi {
+
+    /**
+     * Official public YouTube Atom XML feed (`https://www.youtube.com/feeds/videos.xml?channel_id=UC...`).
+     * Requires zero API key and zero sign-in.
+     */
+    @Headers("Accept: application/atom+xml, application/xml, text/xml, */*;q=0.5")
+    @GET
+    suspend fun fetchAtomFeed(@Url url: String): ResponseBody
 
     @GET("youtube/v3/search")
     suspend fun searchVideos(

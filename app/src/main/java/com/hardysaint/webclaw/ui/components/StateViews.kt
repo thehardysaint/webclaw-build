@@ -43,8 +43,8 @@ private val skeletonRatios = listOf(0.75f, 1.15f, 0.9f, 0.68f, 1.35f, 0.82f, 1.0
 
 @Composable
 fun LoadingSkeletonGrid(
-    gridDensity: GridDensity = GridDensity.COMFORTABLE,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gridDensity: GridDensity = GridDensity.COMFORTABLE
 ) {
     val columns = rememberGridColumnCount(gridDensity)
     LazyVerticalStaggeredGrid(

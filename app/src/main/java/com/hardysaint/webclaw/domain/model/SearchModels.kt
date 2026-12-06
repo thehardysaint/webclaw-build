@@ -1,5 +1,7 @@
 package com.hardysaint.webclaw.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class SortOption(val label: String) {
     RELEVANCE("Relevance"),
     RECENT("Recent"),
@@ -32,6 +34,7 @@ enum class DateFilter(val label: String, val yearStart: Int?) {
     HISTORICAL("Before 1980", 1900)
 }
 
+@Immutable
 data class SearchFilters(
     val mediaType: MediaType? = null,
     val providers: Set<ProviderId> = emptySet(),

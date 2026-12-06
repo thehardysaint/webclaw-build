@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
+import com.hardysaint.webclaw.data.datastore.CredentialsRepository
 import com.hardysaint.webclaw.domain.model.AppPreferences
 import com.hardysaint.webclaw.domain.model.DownloadFolderOption
 import com.hardysaint.webclaw.domain.model.GridDensity
@@ -13,6 +14,7 @@ import com.hardysaint.webclaw.domain.model.ProviderId
 import com.hardysaint.webclaw.domain.model.ProviderInfo
 import com.hardysaint.webclaw.domain.model.ProviderResult
 import com.hardysaint.webclaw.domain.model.ProviderStatus
+import com.hardysaint.webclaw.domain.model.ServiceCredentials
 import com.hardysaint.webclaw.domain.model.SortOption
 import com.hardysaint.webclaw.domain.model.ThemeMode
 import com.hardysaint.webclaw.domain.repository.HistoryRepository
@@ -46,7 +48,8 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val preferencesRepository: PreferencesRepository,
     private val historyRepository: HistoryRepository,
-    private val discoveryRepository: MediaDiscoveryRepository
+    private val discoveryRepository: MediaDiscoveryRepository,
+    private val credentialsRepository: CredentialsRepository
 ) : ViewModel() {
 
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
@@ -54,6 +57,12 @@ class SettingsViewModel @Inject constructor(
 
     val providerInfos: StateFlow<List<ProviderInfo>> = discoveryRepository.observeProviderInfos()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val userCredentials: StateFlow<ServiceCredentials> = credentialsRepository.userOverrides
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServiceCredentials())
+
+    val effectiveCredentials: StateFlow<ServiceCredentials> = credentialsRepository.effectiveCredentials
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServiceCredentials())
 
     private val _testStates = MutableStateFlow<Map<ProviderId, ProviderTestState>>(emptyMap())
     val testStates: StateFlow<Map<ProviderId, ProviderTestState>> = _testStates.asStateFlow()
@@ -74,9 +83,10 @@ class SettingsViewModel @Inject constructor(
                 runCatching {
                     val loaderSize = SingletonImageLoader.get(appContext).diskCache?.size
                     val coilDir = File(appContext.cacheDir, "coil_image_cache")
-                    val httpDir = File(appContext.cacheDir, "webclaw_http_cache")
+                    val httpDir = File(appContext.cacheDir, "http_cache")
+                    val legacyHttpDir = File(appContext.cacheDir, "webclaw_http_cache")
                     val imageBytes = loaderSize ?: directorySize(coilDir)
-                    imageBytes + directorySize(httpDir)
+                    imageBytes + directorySize(httpDir) + directorySize(legacyHttpDir)
                 }.getOrDefault(0L)
             }
             _cacheSizeBytes.value = bytes
@@ -161,11 +171,33 @@ class SettingsViewModel @Inject constructor(
                     val loader = SingletonImageLoader.get(appContext)
                     loader.memoryCache?.clear()
                     loader.diskCache?.clear()
+                    File(appContext.cacheDir, "http_cache").deleteRecursively()
                     File(appContext.cacheDir, "webclaw_http_cache").deleteRecursively()
                 }
             }
             refreshCacheSize()
             _messages.tryEmit("Image & HTTP cache cleared")
+        }
+    }
+
+    fun updateCredentials(
+        autoEnableProvider: ProviderId? = null,
+        message: String = "Saved locally on device",
+        transform: (ServiceCredentials) -> ServiceCredentials
+    ) {
+        viewModelScope.launch {
+            credentialsRepository.update(transform)
+            if (autoEnableProvider != null) {
+                preferencesRepository.setProviderEnabled(autoEnableProvider, true)
+            }
+            _messages.tryEmit(message)
+        }
+    }
+
+    fun clearAllCredentials() {
+        viewModelScope.launch {
+            credentialsRepository.clearAll()
+            _messages.tryEmit("Cleared all optional keys & sign-ins")
         }
     }
 

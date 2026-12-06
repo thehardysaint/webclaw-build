@@ -4,6 +4,37 @@ All notable changes to **WebClaw** will be documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-06
+
+### Added
+- **11 live zero-sign-in sources out of the box** (up from 5):
+  - **YouTube (`YOUTUBE`) — Hybrid Zero-Key + Optional API Key**: Now works immediately without an API key or sign-in using official public YouTube Atom XML channel feeds (`youtube.com/feeds/videos.xml?channel_id=UC…`, parsed via XXE-safe `YouTubeFeedParser` with a 10-minute in-memory cache and support for user-added `UC…` channel IDs). Adding an optional `YOUTUBE_API_KEY` upgrades seamlessly to full global YouTube Data API v3 search & trending. Strictly `EXTERNAL_ONLY` playback.
+  - **Dailymotion (`DAILYMOTION`)**: Live video discovery and search via Dailymotion's official keyless public Data API (`api.dailymotion.com/videos`).
+  - **PeerTube / SepiaSearch (`PEERTUBE`)**: Open federated video search across independent PeerTube instances (`sepiasearch.org/api/v1/search/videos`, safe-search `nsfw=false`).
+  - **Bluesky (`BLUESKY`) — Hybrid Guest + Optional Sign-In**: Reads public AT Protocol visual feeds (`public.api.bsky.app` `getFeed`, zero sign-in) for images, videos, and GIFs (with `recordWithMedia` unwrapping, `handle.invalid` DID fallback, and safety label filtering). Optionally sign in with a Bluesky handle + free revocable App Password in-app to unlock global `app.bsky.feed.searchPosts` on `api.bsky.app` with a `Mutex`-protected cached session token and automatic refresh.
+  - **Mastodon (`MASTODON`)**: Live public Fediverse photos, GIFVs (`IN_APP_VIDEO` loops), and MP4 videos from `mastodon.social` or any user-configured HTTPS Mastodon server (plus optional Bearer access token), filtering sensitive/CW statuses.
+  - **Lemmy (`LEMMY`)**: Open federated Reddit-style community photos, GIFs, and videos via the public v3 API (`lemmy.world` or any user-configured HTTPS Lemmy server) with opaque `next_page` cursor pagination. *(Note: Reddit shut down unauthenticated `.json` on May 28, 2026 and `.rss` on Nov 13, 2026, so Reddit is supported via direct launch & optional custom frontend URLs without dead `403`/`404` calls.)*
+- **Social & Video Clients Launch Hub (`ExternalPlatformCatalog`)**:
+  - Added a **"Clients & Social Platforms"** carousel at the top of **Explore** featuring **YouTube, TikTok, X (Twitter), Reddit, Bluesky, Mastodon, Lemmy, Dailymotion, PeerTube, Instagram, Twitch, Pinterest, and Vimeo** — one tap opens live in-app feeds (where supported) or launches the platform directly with no WebClaw sign-in required.
+  - Added an inline **"Open on:"** quick-search pill strip inside **Search** to run the active query directly on YouTube, TikTok, X / Twitter, Reddit, Bluesky, Instagram, Twitch, Pinterest, or Vimeo.
+- **In-app Optional Sign-In, API Keys & Custom Frontends (`CredentialsRepository` + `ProvidersScreen`)**:
+  - End users can now add/clear optional API keys (**YouTube, Unsplash, Pixabay, GIPHY**), sign into **Bluesky** with a revocable App Password, add custom **YouTube** `UC…` channel IDs, switch **Mastodon/Lemmy** server hosts, and configure optional HTTPS custom frontend base URLs for **YouTube, TikTok, X (Twitter), and Reddit** — all stored locally on device without rebuilding the APK.
+- **New Explore categories**: **Social & Community Feeds** and **Creator Videos & Clips** (with seamless zero-query provider-filtered opening inside Search).
+- **Automatic provider opt-in migration**: Existing v0.1.2 installs receive the newly added zero-key providers automatically while preserving any sources the user explicitly toggled off (`SEEN_PROVIDERS`).
+- **Expanded unit tests**: Added `SocialAndVideoProvidersTest` (7 tests; **43 unit tests total**).
+
+### Performance & Lag Fixes
+- **Zero-recomposition `ShimmerBox`**: Replaced per-frame Compose `Brush.linearGradient` recompositions with draw-phase-only `Modifier.drawBehind` alpha pulsing (eliminates per-frame shader allocations and GC churn while loading grids).
+- **Grid thumbnail decode sizing & GPU hardware bitmaps**: Added `maxDecodePx` (`380px` compact / `560px` regular tiles, `380px` Explore spotlights) with `Precision.INEXACT`, `allowHardware(true)`, `allowRgb565(true)`, `maxBitmapSize(2560×2560)`, 200 MB Coil disk cache, and snappier `140ms` crossfade — preventing huge 3400px+ images from stalling RAM/GPU during fast flings.
+- **Compose skippability & zero per-card allocations**: Annotated `MediaItem`, `LicenseInfo`, `SearchFilters`, `ProviderInfo`, `AppPreferences`, `ExploreCategory`, `ExternalPlatform`, and `ServiceCredentials` with `@Immutable`; hoisted `MediaCard` and `ExploreScreen` shapes and scrim gradients to top-level constants; memoized per-item grid callbacks in `MediaStaggeredGrid`.
+- **Smart multi-provider straggler cutoff (`MediaDiscoveryRepositoryImpl`)**: When 4+ providers fan out in parallel, once ≥ 3 return live items after the fast window (`2.4s`), waits at most `1.1s` grace instead of blocking 15 seconds behind one throttled server; adapts per-provider page size when 6+/9+ providers run concurrently; runs filtering, interleaving, and deduplication on `Dispatchers.Default`.
+- **OkHttp concurrency tuning**: Expanded `ApiHttpClient` (`48` max requests / `12` idle conns) and `MediaHttpClient` (`56` max requests / `16` idle conns) for 11+ concurrent sources.
+
+### Fixed
+- Fixed `SettingsViewModel` disk cache size measurement & clearing referencing `webclaw_http_cache` instead of `AppModules`'s `http_cache` directory.
+- Fixed `SearchScreen` / `SearchViewModel.applyExternalQuery` ignoring provider-only category launches when `query` is blank.
+- Cleaned up 8 pre-existing Android Lint warnings (`ModifierParameter` in `StateViews` & `MediaCard`, `Overdraw` in `view_webclaw_player.xml`, `ObsoleteSdkInt` `mipmap-anydpi-v26` → `mipmap-anydpi`, and 4 unused XML resources).
+
 ## [0.1.2] - 2026-12-06
 
 ### Added
