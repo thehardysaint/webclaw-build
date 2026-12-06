@@ -149,7 +149,7 @@ object NasaMapper {
             )
         } else {
             val images = safeUrls.filter { url ->
-                val l = url.lowercase(Locale.US)
+                val l = url.substringBefore('?').lowercase(Locale.US)
                 l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png") || l.endsWith(".webp") || l.endsWith(".gif")
             }
             val preview = images.firstOrNull { "~large." in it.lowercase(Locale.US) }

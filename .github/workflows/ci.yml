@@ -67,7 +67,9 @@ jobs:
                   name = r.attrib.get("name", f).split(".")[-1]
                   suites.append(f"{name}:{t}")
                   for tc in r.findall("testcase"):
-                      bad = tc.find("failure") or tc.find("error")
+                      bad = tc.find("failure")
+                      if bad is None:
+                          bad = tc.find("error")
                       if bad is not None:
                           m = (bad.attrib.get("message") or bad.text or "Test failed").replace("\n", " ")[:400]
                           print(f"::error title={name}.{tc.attrib.get('name', '?')}::{m}")

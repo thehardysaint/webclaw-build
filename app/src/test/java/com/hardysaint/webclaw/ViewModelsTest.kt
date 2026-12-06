@@ -177,7 +177,7 @@ class ViewModelsTest {
     }
 
     @Test
-    fun exploreViewModel_keepsRefreshingUntilAllSpotlightsFinish() = runTest {
+    fun exploreViewModel_keepsRefreshingUntilAllSpotlightsFinish() = runTest(testDispatcher) {
         val gate = CompletableDeferred<Unit>()
         var searchCalls = 0
         val discovery = object : StubDiscoveryRepository() {
