@@ -166,8 +166,8 @@ fun SettingsScreen(
                 SettingsGroup("Discovery & Sources") {
                     NavSettingRow(
                         icon = Icons.Outlined.Hub,
-                        title = "Media providers",
-                        subtitle = "$readyCount active · $keyCount optional API-key sources",
+                        title = "Sources & optional sign-in",
+                        subtitle = "$readyCount live (no login needed) · $keyCount optional key sources",
                         onClick = onOpenProviders
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

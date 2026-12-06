@@ -38,6 +38,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val GRID_DENSITY = stringPreferencesKey("grid_density")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
         val ENABLED_PROVIDERS = stringSetPreferencesKey("enabled_providers")
+        val SEEN_PROVIDERS = stringSetPreferencesKey("seen_providers")
         val PREFERRED_MEDIA_TYPES = stringSetPreferencesKey("preferred_media_types")
         val DEFAULT_SORT = stringPreferencesKey("default_sort")
         val AUTOPLAY_GIFS = booleanPreferencesKey("autoplay_gifs")
@@ -57,10 +58,28 @@ class PreferencesRepositoryImpl @Inject constructor(
         }
         .map { prefs ->
             val enabledRaw = prefs[Keys.ENABLED_PROVIDERS]
+            val seenRaw = prefs[Keys.SEEN_PROVIDERS]
             val enabledProviders = if (enabledRaw == null) {
                 ProviderId.defaultEnabledIds
             } else {
-                enabledRaw.mapNotNull(ProviderId::fromId).toSet()
+                val saved = enabledRaw.mapNotNull(ProviderId::fromId).toMutableSet()
+                // Auto-enable newly introduced zero-key providers for upgrading users without
+                // re-enabling providers the user explicitly toggled off.
+                val knownBefore = seenRaw?.mapNotNull(ProviderId::fromId)?.toSet()
+                    ?: setOf(
+                        ProviderId.WIKIMEDIA,
+                        ProviderId.NASA,
+                        ProviderId.INTERNET_ARCHIVE,
+                        ProviderId.OPENVERSE,
+                        ProviderId.CLEVELAND_ART,
+                        ProviderId.UNSPLASH,
+                        ProviderId.PIXABAY,
+                        ProviderId.GIPHY
+                    )
+                for (id in ProviderId.defaultEnabledIds) {
+                    if (id !in knownBefore) saved.add(id)
+                }
+                saved
             }
 
             val preferredTypes = prefs[Keys.PREFERRED_MEDIA_TYPES]
@@ -108,8 +127,16 @@ class PreferencesRepositoryImpl @Inject constructor(
         context.webClawDataStore.edit { prefs ->
             val current = prefs[Keys.ENABLED_PROVIDERS]?.toMutableSet()
                 ?: ProviderId.defaultEnabledIds.map { it.id }.toMutableSet()
+            val seenBefore = prefs[Keys.SEEN_PROVIDERS]
+            if (seenBefore == null && prefs[Keys.ENABLED_PROVIDERS] != null) {
+                val legacyIds = setOf("wikimedia", "nasa", "internet_archive", "openverse", "cleveland_art", "unsplash", "pixabay", "giphy")
+                for (id in ProviderId.defaultEnabledIds) {
+                    if (id.id !in legacyIds) current.add(id.id)
+                }
+            }
             if (enabled) current.add(providerId.id) else current.remove(providerId.id)
             prefs[Keys.ENABLED_PROVIDERS] = current
+            prefs[Keys.SEEN_PROVIDERS] = ProviderId.entries.map { it.id }.toSet()
         }
     }
 

@@ -1,5 +1,8 @@
 package com.hardysaint.webclaw.domain.model
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class ExploreCategory(
     val id: String,
     val title: String,
@@ -23,6 +26,27 @@ object DefaultExploreCategories {
             feedLabel = "Popular & featured",
             accentHex = 0xFF38E8C6,
             sortOption = SortOption.POPULAR
+        ),
+        ExploreCategory(
+            id = "social_pulse",
+            title = "Social & Community Feeds",
+            subtitle = "Live Bluesky, Mastodon & Lemmy visual posts",
+            query = "",
+            feedLabel = "No login needed",
+            accentHex = 0xFF1185FE,
+            preferredProviders = setOf(ProviderId.BLUESKY, ProviderId.MASTODON, ProviderId.LEMMY),
+            sortOption = SortOption.TRENDING
+        ),
+        ExploreCategory(
+            id = "creator_videos",
+            title = "Creator Videos & Clips",
+            subtitle = "YouTube public feeds, Dailymotion & PeerTube",
+            query = "",
+            feedLabel = "Zero-key video feeds",
+            accentHex = 0xFFFF4D67,
+            mediaType = MediaType.VIDEO,
+            preferredProviders = setOf(ProviderId.YOUTUBE, ProviderId.DAILYMOTION, ProviderId.PEERTUBE),
+            sortOption = SortOption.TRENDING
         ),
         ExploreCategory(
             id = "space",

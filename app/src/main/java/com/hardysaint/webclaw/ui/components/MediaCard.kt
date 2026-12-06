@@ -42,7 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,6 +67,16 @@ import com.hardysaint.webclaw.ui.theme.ClawIndigo
 import com.hardysaint.webclaw.ui.theme.ClawRose
 import com.hardysaint.webclaw.ui.theme.LocalReduceMotion
 
+private val CompactCardShape = RoundedCornerShape(13.dp)
+private val RegularCardShape = RoundedCornerShape(16.dp)
+private val OverlayPillShape = RoundedCornerShape(7.dp)
+private val TopCardScrimBrush = Brush.verticalGradient(
+    colors = listOf(Color(0x6606080C), Color.Transparent)
+)
+private val BottomCardScrimBrush = Brush.verticalGradient(
+    colors = listOf(Color.Transparent, Color(0x5206080C))
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaCard(
@@ -80,7 +90,8 @@ fun MediaCard(
     compact: Boolean = false
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val shape = RoundedCornerShape(if (compact) 13.dp else 16.dp)
+    val shape = if (compact) CompactCardShape else RegularCardShape
+    val maxTileDecodePx = if (compact) 380 else 560
     val candidates = remember(item.id, item.thumbnailUrl, item.previewUrl, item.fullUrl, autoplayGifs) {
         item.imageCandidateUrls(preferAnimated = autoplayGifs)
     }
@@ -115,31 +126,24 @@ fun MediaCard(
                 autoplayGif = autoplayGifs,
                 fallbackLabel = item.formatLabel ?: item.mediaType.shortBadge,
                 allowRetry = true,
+                maxDecodePx = maxTileDecodePx,
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Subtle top & bottom gradient scrims for crisp overlay legibility on bright media
+            // Subtle top & bottom gradient scrims (hoisted Brush instances — zero per-frame allocations)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
                     .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0x6606080C), Color.Transparent)
-                        )
-                    )
+                    .background(TopCardScrimBrush)
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(34.dp)
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0x5206080C))
-                        )
-                    )
+                    .background(BottomCardScrimBrush)
             )
 
             // Top-left media type badge
@@ -318,17 +322,22 @@ fun providerAccentColor(providerId: ProviderId): Color = when (providerId) {
     ProviderId.INTERNET_ARCHIVE -> ClawAmber
     ProviderId.OPENVERSE -> ClawIndigo
     ProviderId.CLEVELAND_ART -> Color(0xFF52D6A0)
+    ProviderId.YOUTUBE -> ClawRose
+    ProviderId.DAILYMOTION -> Color(0xFF33B5FF)
+    ProviderId.PEERTUBE -> Color(0xFFF1680D)
+    ProviderId.BLUESKY -> Color(0xFF1185FE)
+    ProviderId.MASTODON -> Color(0xFF6364FF)
+    ProviderId.LEMMY -> Color(0xFF00BC8C)
     ProviderId.UNSPLASH -> Color(0xFFD0D7E5)
     ProviderId.PIXABAY -> BadgeWall
     ProviderId.GIPHY -> BadgeGif
-    ProviderId.YOUTUBE -> ClawRose
 }
 
 @Composable
 fun MediaTypeBadge(
     mediaType: MediaType,
-    durationMs: Long? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    durationMs: Long? = null
 ) {
     val bg = when (mediaType) {
         MediaType.VIDEO -> BadgeVideo.copy(alpha = 0.92f)
@@ -361,9 +370,9 @@ fun SmallOverlayPill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(7.dp))
+            .clip(OverlayPillShape)
             .background(background)
-            .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(7.dp))
+            .border(0.5.dp, Color.White.copy(alpha = 0.18f), OverlayPillShape)
             .padding(horizontal = 6.dp, vertical = 2.5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -385,6 +394,11 @@ fun SmallOverlayPill(
     }
 }
 
+/**
+ * Draw-phase-only animated skeleton placeholder.
+ * Reads animation progress solely inside [Modifier.drawBehind] so loading tiles never trigger
+ * Compose recomposition or allocate per-frame `LinearGradient` objects while scrolling.
+ */
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
     val reduceMotion = LocalReduceMotion.current
@@ -395,22 +409,19 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
         return
     }
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val shift by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
+    val pulseState = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
+            animation = tween(durationMillis = 950, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
         ),
-        label = "shimmer_shift"
+        label = "shimmer_alpha"
     )
     Box(
-        modifier = modifier.background(
-            Brush.linearGradient(
-                colors = listOf(base, highlight, base),
-                start = Offset(shift, 0f),
-                end = Offset(shift + 320f, 320f)
-            )
-        )
+        modifier = modifier.drawBehind {
+            drawRect(color = base)
+            drawRect(color = highlight, alpha = 0.15f + pulseState.value * 0.65f)
+        }
     )
 }

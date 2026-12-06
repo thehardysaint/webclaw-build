@@ -113,15 +113,19 @@ fun MediaStaggeredGrid(
             items(
                 items = items,
                 key = { it.id },
-                contentType = { it.mediaType }
+                contentType = { it.mediaType.ordinal * 8 + it.playbackMode.ordinal }
             ) { item ->
+                val isSaved = item.id in savedIds
+                val handleClick = remember(item, onItemClick) { { onItemClick(item) } }
+                val handleBookmark = remember(item, onBookmarkClick) { { onBookmarkClick(item) } }
+                val handleMore = remember(item, onMoreClick) { { onMoreClick(item) } }
                 MediaCard(
                     item = item,
-                    isBookmarked = item.id in savedIds,
+                    isBookmarked = isSaved,
                     autoplayGifs = autoplayGifs,
-                    onClick = { onItemClick(item) },
-                    onBookmarkClick = { onBookmarkClick(item) },
-                    onMoreClick = { onMoreClick(item) },
+                    onClick = handleClick,
+                    onBookmarkClick = handleBookmark,
+                    onMoreClick = handleMore,
                     compact = isCompactCards
                 )
             }

@@ -35,7 +35,10 @@ import coil3.compose.AsyncImage
 import coil3.gif.repeatCount
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.allowRgb565
 import coil3.request.crossfade
+import coil3.size.Precision
 import com.hardysaint.webclaw.ui.theme.LocalReduceMotion
 
 /**
@@ -58,6 +61,7 @@ fun WebClawMediaImage(
     fallbackLabel: String? = null,
     showShimmer: Boolean = true,
     allowRetry: Boolean = false,
+    maxDecodePx: Int? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     onLoaded: (() -> Unit)? = null
 ) {
@@ -75,12 +79,18 @@ fun WebClawMediaImage(
 
     val activeUrl = cleanCandidates.getOrNull(candidateIndex)
 
-    val request = remember(activeUrl, retryNonce, isAnimatedGif, autoplayGif, reduceMotion) {
+    val request = remember(activeUrl, retryNonce, isAnimatedGif, autoplayGif, reduceMotion, maxDecodePx) {
         activeUrl?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
-                .crossfade(if (reduceMotion || isAnimatedGif) 0 else 220)
+                .precision(Precision.INEXACT)
+                .allowHardware(!isAnimatedGif)
+                .allowRgb565(!isAnimatedGif)
+                .crossfade(if (reduceMotion || isAnimatedGif) 0 else 140)
                 .apply {
+                    if (maxDecodePx != null && !isAnimatedGif) {
+                        size(maxDecodePx)
+                    }
                     if (retryNonce > 0) {
                         memoryCachePolicy(CachePolicy.WRITE_ONLY)
                         diskCachePolicy(CachePolicy.WRITE_ONLY)

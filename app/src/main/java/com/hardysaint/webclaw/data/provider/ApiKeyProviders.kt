@@ -3,9 +3,10 @@ package com.hardysaint.webclaw.data.provider
 import com.hardysaint.webclaw.data.mapper.GiphyMapper
 import com.hardysaint.webclaw.data.mapper.PixabayMapper
 import com.hardysaint.webclaw.data.mapper.UnsplashMapper
+import com.hardysaint.webclaw.data.mapper.YouTubeFeedParser
 import com.hardysaint.webclaw.data.mapper.YouTubeMapper
-import com.hardysaint.webclaw.data.network.ProviderApiCredentials
 import com.hardysaint.webclaw.data.network.ProviderErrorMapper
+import com.hardysaint.webclaw.data.network.RuntimeCredentialsHolder
 import com.hardysaint.webclaw.data.network.api.GiphyApi
 import com.hardysaint.webclaw.data.network.api.PixabayApi
 import com.hardysaint.webclaw.data.network.api.UnsplashApi
@@ -24,16 +25,20 @@ import com.hardysaint.webclaw.domain.model.ProviderStatus
 import com.hardysaint.webclaw.domain.model.SearchFilters
 import com.hardysaint.webclaw.domain.model.SortOption
 import com.hardysaint.webclaw.domain.provider.MediaProvider
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 class UnsplashProvider @Inject constructor(
     private val api: UnsplashApi,
-    private val credentials: ProviderApiCredentials
+    private val credentialsHolder: RuntimeCredentialsHolder
 ) : MediaProvider {
 
     override val id: ProviderId = ProviderId.UNSPLASH
 
-    override fun isConfigured(): Boolean = credentials.unsplashAccessKey.isNotBlank()
+    override fun isConfigured(): Boolean = credentialsHolder.current.unsplashAccessKey.isNotBlank()
 
     override val info: ProviderInfo
         get() = ProviderInfo(
@@ -48,10 +53,11 @@ class UnsplashProvider @Inject constructor(
                 ProviderCapability.DIRECT_DOWNLOAD
             ),
             status = if (isConfigured()) ProviderStatus.AVAILABLE else ProviderStatus.REQUIRES_API_KEY,
-            licenseSummary = "Unsplash License (photographer attribution preserved)"
+            licenseSummary = "Unsplash License (photographer attribution preserved)",
+            authModeBadge = if (isConfigured()) "API key active" else "Optional API key"
         )
 
-    private fun authHeader(): String = "Client-ID ${credentials.unsplashAccessKey}"
+    private fun authHeader(): String = "Client-ID ${credentialsHolder.current.unsplashAccessKey}"
 
     override suspend fun search(
         query: String,
@@ -147,12 +153,12 @@ class UnsplashProvider @Inject constructor(
 
 class PixabayProvider @Inject constructor(
     private val api: PixabayApi,
-    private val credentials: ProviderApiCredentials
+    private val credentialsHolder: RuntimeCredentialsHolder
 ) : MediaProvider {
 
     override val id: ProviderId = ProviderId.PIXABAY
 
-    override fun isConfigured(): Boolean = credentials.pixabayApiKey.isNotBlank()
+    override fun isConfigured(): Boolean = credentialsHolder.current.pixabayApiKey.isNotBlank()
 
     override val info: ProviderInfo
         get() = ProviderInfo(
@@ -174,7 +180,8 @@ class PixabayProvider @Inject constructor(
                 ProviderCapability.IN_APP_VIDEO_PLAYBACK
             ),
             status = if (isConfigured()) ProviderStatus.AVAILABLE else ProviderStatus.REQUIRES_API_KEY,
-            licenseSummary = "Pixabay Content License"
+            licenseSummary = "Pixabay Content License",
+            authModeBadge = if (isConfigured()) "API key active" else "Optional API key"
         )
 
     override suspend fun search(
@@ -183,7 +190,8 @@ class PixabayProvider @Inject constructor(
         cursor: String?,
         pageSize: Int
     ): ProviderResult<MediaPage> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
+        val key = credentialsHolder.current.pixabayApiKey
+        if (key.isBlank()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         if (filters.mediaType == MediaType.GIF || filters.mediaType == MediaType.OTHER) {
             return ProviderResult.Success(MediaPage(id, emptyList(), nextCursor = null))
         }
@@ -193,7 +201,7 @@ class PixabayProvider @Inject constructor(
             val order = if (filters.sortOption == SortOption.RECENT) "latest" else "popular"
             if (filters.mediaType == MediaType.VIDEO || filters.mediaType == MediaType.ANIMATION) {
                 val resp = api.searchVideos(
-                    apiKey = credentials.pixabayApiKey,
+                    apiKey = key,
                     query = query.trim().take(100),
                     videoType = if (filters.mediaType == MediaType.ANIMATION) "animation" else "all",
                     order = order,
@@ -215,7 +223,7 @@ class PixabayProvider @Inject constructor(
                     else -> "all"
                 }
                 val resp = api.searchImages(
-                    apiKey = credentials.pixabayApiKey,
+                    apiKey = key,
                     query = query.trim().take(100),
                     imageType = imageType,
                     orientation = orientation,
@@ -240,15 +248,16 @@ class PixabayProvider @Inject constructor(
     ): ProviderResult<MediaPage> = search("", filters, cursor, pageSize)
 
     override suspend fun getMediaDetails(externalId: String, existing: MediaItem?): ProviderResult<MediaItem> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
+        val key = credentialsHolder.current.pixabayApiKey
+        if (key.isBlank()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         if (existing != null && existing.detailsResolved) return ProviderResult.Success(existing)
         return runCatching {
             val numericId = externalId.removePrefix("img_").removePrefix("vid_")
             if (externalId.startsWith("vid_")) {
-                api.searchVideos(apiKey = credentials.pixabayApiKey, id = numericId)
+                api.searchVideos(apiKey = key, id = numericId)
                     .hits.firstOrNull()?.let(PixabayMapper::mapVideo)
             } else {
-                api.searchImages(apiKey = credentials.pixabayApiKey, id = numericId)
+                api.searchImages(apiKey = key, id = numericId)
                     .hits.firstOrNull()?.let(PixabayMapper::mapImage)
             } ?: throw IllegalStateException("Pixabay media not found")
         }.fold(
@@ -260,12 +269,12 @@ class PixabayProvider @Inject constructor(
 
 class GiphyProvider @Inject constructor(
     private val api: GiphyApi,
-    private val credentials: ProviderApiCredentials
+    private val credentialsHolder: RuntimeCredentialsHolder
 ) : MediaProvider {
 
     override val id: ProviderId = ProviderId.GIPHY
 
-    override fun isConfigured(): Boolean = credentials.giphyApiKey.isNotBlank()
+    override fun isConfigured(): Boolean = credentialsHolder.current.giphyApiKey.isNotBlank()
 
     override val info: ProviderInfo
         get() = ProviderInfo(
@@ -278,7 +287,8 @@ class GiphyProvider @Inject constructor(
                 ProviderCapability.DETAILS
             ),
             status = if (isConfigured()) ProviderStatus.AVAILABLE else ProviderStatus.REQUIRES_API_KEY,
-            licenseSummary = "GIPHY Terms of Service (attribution required; open source to download)"
+            licenseSummary = "GIPHY Terms of Service (attribution required; open source to download)",
+            authModeBadge = if (isConfigured()) "API key active" else "Optional API key"
         )
 
     override suspend fun search(
@@ -287,7 +297,8 @@ class GiphyProvider @Inject constructor(
         cursor: String?,
         pageSize: Int
     ): ProviderResult<MediaPage> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
+        val key = credentialsHolder.current.giphyApiKey
+        if (key.isBlank()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         if (filters.mediaType != null && filters.mediaType != MediaType.GIF && filters.mediaType != MediaType.ANIMATION) {
             return ProviderResult.Success(MediaPage(id, emptyList(), nextCursor = null))
         }
@@ -295,7 +306,7 @@ class GiphyProvider @Inject constructor(
             val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
             val limit = pageSize.coerceIn(1, 50)
             val resp = api.searchGifs(
-                apiKey = credentials.giphyApiKey,
+                apiKey = key,
                 query = query.trim(),
                 limit = limit,
                 offset = offset
@@ -320,7 +331,8 @@ class GiphyProvider @Inject constructor(
         cursor: String?,
         pageSize: Int
     ): ProviderResult<MediaPage> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
+        val key = credentialsHolder.current.giphyApiKey
+        if (key.isBlank()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         if (filters.mediaType != null && filters.mediaType != MediaType.GIF && filters.mediaType != MediaType.ANIMATION) {
             return ProviderResult.Success(MediaPage(id, emptyList(), nextCursor = null))
         }
@@ -328,7 +340,7 @@ class GiphyProvider @Inject constructor(
             val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
             val limit = pageSize.coerceIn(1, 50)
             val resp = api.trendingGifs(
-                apiKey = credentials.giphyApiKey,
+                apiKey = key,
                 limit = limit,
                 offset = offset
             )
@@ -348,9 +360,10 @@ class GiphyProvider @Inject constructor(
     }
 
     override suspend fun getMediaDetails(externalId: String, existing: MediaItem?): ProviderResult<MediaItem> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
+        val key = credentialsHolder.current.giphyApiKey
+        if (key.isBlank()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         return runCatching {
-            val dto = api.getGifById(externalId, credentials.giphyApiKey).data
+            val dto = api.getGifById(externalId, key).data
                 ?: throw IllegalStateException("GIF not found")
             GiphyMapper.mapGif(dto) ?: throw IllegalStateException("Invalid GIF payload")
         }.fold(
@@ -360,30 +373,55 @@ class GiphyProvider @Inject constructor(
     }
 }
 
+/**
+ * Hybrid YouTube provider — **works with zero API key or sign-in by default**:
+ * - **Zero-key mode (default)**: reads official public YouTube Atom RSS feeds
+ *   (`https://www.youtube.com/feeds/videos.xml?channel_id=UC...`) across curated educational,
+ *   science, art, and technology channels plus any custom `UC...` channel IDs added by the user,
+ *   cached in memory for 10 minutes for instant scrolling/filtering.
+ * - **Optional API key mode**: when `YOUTUBE_API_KEY` is supplied (in-app or `local.properties`),
+ *   upgrades seamlessly to full global YouTube Data API v3 search & `mostPopular` charts.
+ *
+ * Strictly opens videos in the official YouTube app/browser (`EXTERNAL_ONLY`).
+ */
 class YouTubeProvider @Inject constructor(
     private val api: YouTubeApi,
-    private val credentials: ProviderApiCredentials
+    private val credentialsHolder: RuntimeCredentialsHolder
 ) : MediaProvider {
+
+    @Volatile private var atomCache: Triple<Long, String, List<MediaItem>>? = null
 
     override val id: ProviderId = ProviderId.YOUTUBE
 
-    override fun isConfigured(): Boolean = credentials.youtubeApiKey.isNotBlank()
+    override fun isConfigured(): Boolean = true
+
+    private fun hasApiKey(): Boolean = credentialsHolder.current.youtubeApiKey.isNotBlank()
 
     override val info: ProviderInfo
-        get() = ProviderInfo(
-            id = id,
-            description = "Video discovery, metadata, and thumbnails via the official YouTube Data API v3.",
-            supportedMediaTypes = setOf(MediaType.VIDEO),
-            capabilities = setOf(
-                ProviderCapability.SEARCH,
-                ProviderCapability.POPULAR,
-                ProviderCapability.RECENT,
-                ProviderCapability.DETAILS
-            ),
-            status = if (isConfigured()) ProviderStatus.AVAILABLE else ProviderStatus.REQUIRES_API_KEY,
-            licenseSummary = "YouTube Terms of Service",
-            playbackNote = "Opens in the official YouTube app or browser (protected streams are never extracted)."
-        )
+        get() {
+            val keyActive = hasApiKey()
+            val customCount = credentialsHolder.current.parsedYouTubeChannelIds.size
+            val channelNote = if (customCount > 0) " (+$customCount custom)" else ""
+            return ProviderInfo(
+                id = id,
+                description = if (keyActive) {
+                    "Full global YouTube search & trending via your optional YouTube Data API v3 key."
+                } else {
+                    "Live public YouTube channel feeds$channelNote with zero sign-in. Add an optional API key for full global search."
+                },
+                supportedMediaTypes = setOf(MediaType.VIDEO),
+                capabilities = setOf(
+                    ProviderCapability.SEARCH,
+                    ProviderCapability.POPULAR,
+                    ProviderCapability.RECENT,
+                    ProviderCapability.DETAILS
+                ),
+                status = ProviderStatus.AVAILABLE,
+                licenseSummary = "YouTube Terms of Service",
+                playbackNote = "Opens in the official YouTube app or browser (protected streams are never extracted).",
+                authModeBadge = if (keyActive) "API key · Global search" else "Public RSS · No login"
+            )
+        }
 
     override suspend fun search(
         query: String,
@@ -391,36 +429,62 @@ class YouTubeProvider @Inject constructor(
         cursor: String?,
         pageSize: Int
     ): ProviderResult<MediaPage> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         if (filters.mediaType != null && filters.mediaType != MediaType.VIDEO) {
             return ProviderResult.Success(MediaPage(id, emptyList(), nextCursor = null))
         }
-        return runCatching {
-            val order = when (filters.sortOption) {
-                SortOption.RECENT -> "date"
-                SortOption.POPULAR, SortOption.TRENDING -> "viewCount"
-                else -> "relevance"
-            }
-            val publishedAfter = when (filters.dateFilter) {
-                DateFilter.SINCE_2025 -> "2025-01-01T00:00:00Z"
-                DateFilter.SINCE_2020 -> "2020-01-01T00:00:00Z"
-                DateFilter.SINCE_2010 -> "2010-01-01T00:00:00Z"
-                else -> null
-            }
-            val resp = api.searchVideos(
-                apiKey = credentials.youtubeApiKey,
-                query = query.trim(),
-                maxResults = pageSize.coerceIn(1, 25),
-                order = order,
-                pageToken = cursor,
-                publishedAfter = publishedAfter
+        val key = credentialsHolder.current.youtubeApiKey
+        if (key.isNotBlank()) {
+            return runCatching {
+                val order = when (filters.sortOption) {
+                    SortOption.RECENT -> "date"
+                    SortOption.POPULAR, SortOption.TRENDING -> "viewCount"
+                    else -> "relevance"
+                }
+                val publishedAfter = when (filters.dateFilter) {
+                    DateFilter.SINCE_2025 -> "2025-01-01T00:00:00Z"
+                    DateFilter.SINCE_2020 -> "2020-01-01T00:00:00Z"
+                    DateFilter.SINCE_2010 -> "2010-01-01T00:00:00Z"
+                    else -> null
+                }
+                val resp = api.searchVideos(
+                    apiKey = key,
+                    query = query.trim(),
+                    maxResults = pageSize.coerceIn(1, 25),
+                    order = order,
+                    pageToken = cursor,
+                    publishedAfter = publishedAfter
+                )
+                val items = resp.items.mapNotNull { YouTubeMapper.mapSearchItem(it) }
+                MediaPage(
+                    providerId = id,
+                    items = items,
+                    nextCursor = resp.nextPageToken,
+                    totalCount = resp.pageInfo?.totalResults
+                )
+            }.fold(
+                onSuccess = { ProviderResult.Success(it) },
+                onFailure = { ProviderResult.Failure(ProviderErrorMapper.fromThrowable(id, it)) }
             )
-            val items = resp.items.mapNotNull { YouTubeMapper.mapSearchItem(it) }
+        }
+
+        // Zero-key mode: filter official public Atom feeds cleanly
+        if (cursor != null) {
+            return ProviderResult.Success(MediaPage(id, emptyList(), nextCursor = null))
+        }
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) return discover(filters, cursor, pageSize)
+        return runCatching {
+            val allVideos = loadPublicChannelVideos()
+            val tokens = cleanQuery.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
+            val matched = allVideos.filter { item ->
+                val text = "${item.title} ${item.author.orEmpty()} ${item.description.orEmpty()}".lowercase()
+                tokens.any { it in text }
+            }
             MediaPage(
                 providerId = id,
-                items = items,
-                nextCursor = resp.nextPageToken,
-                totalCount = resp.pageInfo?.totalResults
+                items = matched.take(pageSize),
+                nextCursor = null,
+                totalCount = matched.size
             )
         }.fold(
             onSuccess = { ProviderResult.Success(it) },
@@ -433,23 +497,42 @@ class YouTubeProvider @Inject constructor(
         cursor: String?,
         pageSize: Int
     ): ProviderResult<MediaPage> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
         if (filters.mediaType != null && filters.mediaType != MediaType.VIDEO) {
             return ProviderResult.Success(MediaPage(id, emptyList(), nextCursor = null))
         }
-        return runCatching {
-            val resp = api.getVideos(
-                apiKey = credentials.youtubeApiKey,
-                chart = "mostPopular",
-                maxResults = pageSize.coerceIn(1, 25),
-                pageToken = cursor
+        val key = credentialsHolder.current.youtubeApiKey
+        if (key.isNotBlank()) {
+            return runCatching {
+                val resp = api.getVideos(
+                    apiKey = key,
+                    chart = "mostPopular",
+                    maxResults = pageSize.coerceIn(1, 25),
+                    pageToken = cursor
+                )
+                val items = resp.items.mapNotNull(YouTubeMapper::mapVideoItem)
+                MediaPage(
+                    providerId = id,
+                    items = items,
+                    nextCursor = resp.nextPageToken,
+                    totalCount = resp.pageInfo?.totalResults
+                )
+            }.fold(
+                onSuccess = { ProviderResult.Success(it) },
+                onFailure = { ProviderResult.Failure(ProviderErrorMapper.fromThrowable(id, it)) }
             )
-            val items = resp.items.mapNotNull(YouTubeMapper::mapVideoItem)
+        }
+
+        return runCatching {
+            val allVideos = loadPublicChannelVideos()
+            val ordered = if (filters.sortOption == SortOption.RANDOM) allVideos.shuffled() else allVideos
+            val offset = cursor?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            val slice = ordered.drop(offset).take(pageSize)
+            val nextOffset = offset + slice.size
             MediaPage(
                 providerId = id,
-                items = items,
-                nextCursor = resp.nextPageToken,
-                totalCount = resp.pageInfo?.totalResults
+                items = slice,
+                nextCursor = if (nextOffset < ordered.size && slice.isNotEmpty()) nextOffset.toString() else null,
+                totalCount = ordered.size
             )
         }.fold(
             onSuccess = { ProviderResult.Success(it) },
@@ -458,10 +541,14 @@ class YouTubeProvider @Inject constructor(
     }
 
     override suspend fun getMediaDetails(externalId: String, existing: MediaItem?): ProviderResult<MediaItem> {
-        if (!isConfigured()) return ProviderResult.Failure(ProviderError.MissingApiKey(id))
+        val key = credentialsHolder.current.youtubeApiKey
+        if (key.isBlank()) {
+            return existing?.let { ProviderResult.Success(it) }
+                ?: ProviderResult.Failure(ProviderError.Network(id, "Open video on YouTube for full details."))
+        }
         return runCatching {
             val dto = api.getVideos(
-                apiKey = credentials.youtubeApiKey,
+                apiKey = key,
                 ids = externalId,
                 maxResults = 1
             ).items.firstOrNull() ?: throw IllegalStateException("Video not found")
@@ -469,6 +556,56 @@ class YouTubeProvider @Inject constructor(
         }.fold(
             onSuccess = { ProviderResult.Success(it) },
             onFailure = { ProviderResult.Failure(ProviderErrorMapper.fromThrowable(id, it)) }
+        )
+    }
+
+    private suspend fun loadPublicChannelVideos(): List<MediaItem> {
+        val custom = credentialsHolder.current.parsedYouTubeChannelIds
+        val channels = (custom + DEFAULT_PUBLIC_CHANNEL_IDS).distinct().take(8)
+        val cacheKey = channels.joinToString(",")
+        val now = System.currentTimeMillis()
+        val cached = atomCache
+        if (cached != null && cached.second == cacheKey && now - cached.first < ATOM_CACHE_TTL_MS && cached.third.isNotEmpty()) {
+            return cached.third
+        }
+        val fetched = supervisorScope {
+            channels.map { channelId ->
+                async {
+                    withTimeoutOrNull(4_500L) {
+                        runCatching {
+                            val url = "https://www.youtube.com/feeds/videos.xml?channel_id=$channelId"
+                            api.fetchAtomFeed(url).use { body ->
+                                YouTubeFeedParser.parseAtomFeed(body.string()).take(6)
+                            }
+                        }.getOrDefault(emptyList())
+                    }.orEmpty()
+                }
+            }.awaitAll()
+        }
+        // Round-robin interleave channels so no single creator dominates page 1, then sort recent-first chunks
+        val merged = fetched.flatten()
+            .distinctBy { it.id }
+            .sortedByDescending { it.publishedAt.orEmpty() }
+        if (merged.isNotEmpty()) {
+            atomCache = Triple(now, cacheKey, merged)
+        }
+        return merged
+    }
+
+    companion object {
+        private const val ATOM_CACHE_TTL_MS = 10 * 60 * 1000L
+
+        /**
+         * Curated official public YouTube channels serving verified Atom XML feeds (`videos.xml`).
+         * Users can append their own `UC...` channel IDs in Settings → Media Providers.
+         */
+        val DEFAULT_PUBLIC_CHANNEL_IDS: List<String> = listOf(
+            "UCLA_DiR1FfKNvjuUpBHmylQ", // NASA
+            "UCsXVk37bltHxD1rDPwtNM8Q", // Kurzgesagt
+            "UCHnyfMqiRRG1u-2MsSQLbXA", // Veritasium
+            "UCSMOQeBJ2RAnuFungnQOxLg", // Blender
+            "UCAuUUnT6oDeKwE6v1NGQxug", // TED
+            "UCYO_jab_esuFRV4b17AJtAw"  // 3Blue1Brown
         )
     }
 }

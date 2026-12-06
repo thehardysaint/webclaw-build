@@ -1,5 +1,7 @@
 package com.hardysaint.webclaw.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class MediaType(val label: String) {
     IMAGE("Images"),
     VIDEO("Videos"),
@@ -42,6 +44,7 @@ enum class DownloadPermission(val reason: String?) {
     RESTRICTED("This provider does not authorize direct file downloads.")
 }
 
+@Immutable
 data class LicenseInfo(
     val shortName: String,
     val url: String? = null,
@@ -49,6 +52,7 @@ data class LicenseInfo(
     val requiresAttribution: Boolean = true
 )
 
+@Immutable
 data class MediaItem(
     val id: String,
     val providerId: ProviderId,
