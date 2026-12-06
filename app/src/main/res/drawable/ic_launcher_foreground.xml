@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle radial web spokes -->
+    <path
+        android:pathData="M54,28 L54,80 M31.5,41 L76.5,67 M76.5,41 L31.5,67"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeColor="#558B7BFF" />
+    <!-- Outer hexagonal web arc -->
+    <path
+        android:pathData="M54,28 Q66,33 76.5,41 Q78,54 76.5,67 Q66,75 54,80 Q42,75 31.5,67 Q30,54 31.5,41 Q42,33 54,28 Z"
+        android:strokeWidth="2.0"
+        android:strokeLineJoin="round"
+        android:strokeColor="#8B7BFF" />
+    <!-- Three curved aperture claw blades -->
+    <path
+        android:fillColor="#38E8C6"
+        android:pathData="M54,26 C64,26 73,32 76.8,41.2 C70.5,38.4 63.2,39.2 57.6,43.8 L52.2,36.2 C52.8,32.0 53.3,28.5 54,26 Z" />
+    <path
+        android:fillColor="#38E8C6"
+        android:pathData="M78.2,68 C73.2,76.6 63.5,81.4 53.6,80.1 C59.2,76.1 62.1,69.4 61.0,62.2 L70.2,61.5 C73.5,64.1 76.2,66.2 78.2,68 Z" />
+    <path
+        android:fillColor="#38E8C6"
+        android:pathData="M29.8,68 C24.8,59.4 25.6,48.6 31.6,40.7 C32.3,47.5 36.7,53.4 43.4,56.0 L39.5,64.3 C35.5,65.9 32.3,67.1 29.8,68 Z" />
+    <!-- Inner lens core -->
+    <path
+        android:pathData="M54,45.5 A8.5,8.5 0 1,0 54,62.5 A8.5,8.5 0 1,0 54,45.5 Z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#E6FFF9" />
+    <path
+        android:fillColor="#38E8C6"
+        android:pathData="M54,50.5 A3.5,3.5 0 1,0 54,57.5 A3.5,3.5 0 1,0 54,50.5 Z" />
+</vector>
