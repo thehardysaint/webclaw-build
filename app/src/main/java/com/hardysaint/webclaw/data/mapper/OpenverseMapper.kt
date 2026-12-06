@@ -3,6 +3,7 @@ package com.hardysaint.webclaw.data.mapper
 import com.hardysaint.webclaw.core.util.HtmlCleaner
 import com.hardysaint.webclaw.core.util.MediaClassifier
 import com.hardysaint.webclaw.core.util.UrlValidator
+import com.hardysaint.webclaw.core.util.WikimediaUrlHelper
 import com.hardysaint.webclaw.data.network.api.OpenverseImageDto
 import com.hardysaint.webclaw.domain.model.DownloadPermission
 import com.hardysaint.webclaw.domain.model.LicenseInfo
@@ -16,8 +17,21 @@ object OpenverseMapper {
 
     fun mapImage(dto: OpenverseImageDto, detailsResolved: Boolean = false): MediaItem? {
         val id = dto.id.trim().ifBlank { return null }
-        val fullUrl = UrlValidator.sanitizeHttpsUrl(dto.url)
-        val thumbUrl = UrlValidator.sanitizeHttpsUrl(dto.thumbnail) ?: fullUrl ?: return null
+        val fullUrl = WikimediaUrlHelper.normalizeUrl(dto.url)
+        val proxyThumb = UrlValidator.sanitizeHttpsUrl(dto.thumbnail)
+        // Openverse's /v1/images/{id}/thumb/ proxy frequently returns HTTP 424/500 for Wikimedia-hosted
+        // assets because it requests non-standard 600px widths. Bypass it with a standard 500px step.
+        val directWikiThumb = WikimediaUrlHelper.buildDirectThumbnailUrl(
+            originalUrl = fullUrl,
+            targetWidth = WikimediaUrlHelper.GRID_THUMB_WIDTH,
+            originalWidth = dto.width
+        )
+        val directWikiPreview = WikimediaUrlHelper.buildDirectThumbnailUrl(
+            originalUrl = fullUrl,
+            targetWidth = WikimediaUrlHelper.VIEWER_PREVIEW_WIDTH,
+            originalWidth = dto.width
+        )
+        val thumbUrl = directWikiThumb ?: proxyThumb ?: fullUrl ?: return null
         val sourceUrl = UrlValidator.sanitizeHttpsUrl(dto.foreignLandingUrl) ?: fullUrl ?: return null
 
         val filetype = dto.filetype?.lowercase(Locale.US)?.trim()
@@ -77,7 +91,12 @@ object OpenverseMapper {
             title = title,
             mediaType = mediaType,
             thumbnailUrl = thumbUrl,
-            previewUrl = if (filetype == "gif") (fullUrl ?: thumbUrl) else thumbUrl,
+            previewUrl = when {
+                filetype == "gif" -> fullUrl ?: thumbUrl
+                directWikiPreview != null -> directWikiPreview
+                proxyThumb != null && proxyThumb != thumbUrl -> proxyThumb
+                else -> fullUrl ?: thumbUrl
+            },
             fullUrl = fullUrl ?: thumbUrl,
             sourceUrl = sourceUrl,
             sourceDomain = originLabel,

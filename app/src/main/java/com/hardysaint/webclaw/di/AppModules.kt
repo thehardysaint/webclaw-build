@@ -9,8 +9,11 @@ import com.hardysaint.webclaw.data.database.dao.DownloadDao
 import com.hardysaint.webclaw.data.database.dao.HistoryDao
 import com.hardysaint.webclaw.data.database.dao.SavedMediaDao
 import com.hardysaint.webclaw.data.datastore.PreferencesRepositoryImpl
+import com.hardysaint.webclaw.data.network.HttpsRedirectInterceptor
 import com.hardysaint.webclaw.data.network.ProviderApiCredentials
+import com.hardysaint.webclaw.data.network.TransientRetryInterceptor
 import com.hardysaint.webclaw.data.network.UserAgentInterceptor
+import com.hardysaint.webclaw.data.network.api.ClevelandArtApi
 import com.hardysaint.webclaw.data.network.api.GiphyApi
 import com.hardysaint.webclaw.data.network.api.InternetArchiveApi
 import com.hardysaint.webclaw.data.network.api.NasaApi
@@ -19,6 +22,7 @@ import com.hardysaint.webclaw.data.network.api.PixabayApi
 import com.hardysaint.webclaw.data.network.api.UnsplashApi
 import com.hardysaint.webclaw.data.network.api.WikimediaApi
 import com.hardysaint.webclaw.data.network.api.YouTubeApi
+import com.hardysaint.webclaw.data.provider.ClevelandArtProvider
 import com.hardysaint.webclaw.data.provider.DefaultProviderRegistry
 import com.hardysaint.webclaw.data.provider.GiphyProvider
 import com.hardysaint.webclaw.data.provider.InternetArchiveProvider
@@ -49,6 +53,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -56,7 +62,20 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.File
 import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ApiHttpClient
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MediaHttpClient
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class StreamHttpClient
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -71,9 +90,14 @@ object NetworkModule {
         explicitNulls = false
     }
 
+    /**
+     * JSON API pipeline used exclusively by Retrofit services so API discovery/search calls
+     * never stall behind concurrent image thumbnail downloads.
+     */
     @Provides
     @Singleton
-    fun provideOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
+    @ApiHttpClient
+    fun provideApiOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
         val cache = Cache(File(context.cacheDir, "http_cache"), 25L * 1024L * 1024L)
         val logging = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
@@ -83,15 +107,80 @@ object NetworkModule {
             }
             redactHeader("Authorization")
         }
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 32
+            maxRequestsPerHost = 6
+        }
         return OkHttpClient.Builder()
             .cache(cache)
-            .addInterceptor(UserAgentInterceptor())
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .addInterceptor(UserAgentInterceptor(defaultAccept = UserAgentInterceptor.ACCEPT_JSON))
+            .addInterceptor(HttpsRedirectInterceptor())
             .addInterceptor(logging)
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    /**
+     * Dedicated image/thumbnail pipeline for Coil 3.
+     * - Sends `Accept: image/*,*/*;q=0.5` (prevents HTTP 406 from Openverse thumbnail proxy).
+     * - Sends descriptive `User-Agent` (prevents HTTP 403 from Wikimedia Commons).
+     * - Upgrades `http://` redirects to `https://` without violating cleartext network security.
+     * - Retries brief 429/5xx bursts with bounded backoff.
+     * - Skips duplicate OkHttp disk caching because Coil manages its own 150 MB disk cache.
+     */
+    @Provides
+    @Singleton
+    @MediaHttpClient
+    fun provideMediaOkHttpClient(): OkHttpClient {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 48
+            maxRequestsPerHost = 8
+        }
+        return OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+            .addInterceptor(UserAgentInterceptor(defaultAccept = UserAgentInterceptor.ACCEPT_IMAGE))
+            .addInterceptor(TransientRetryInterceptor(maxRetries = 2))
+            .addInterceptor(HttpsRedirectInterceptor())
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    /**
+     * Uncached streaming pipeline for Media3 ExoPlayer and WorkManager file downloads.
+     * Supports HTTP `Range` (`206 Partial Content`) cleanly without cache contention and upgrades
+     * `http://` archive redirects to `https://`.
+     */
+    @Provides
+    @Singleton
+    @StreamHttpClient
+    fun provideStreamOkHttpClient(): OkHttpClient {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 16
+            maxRequestsPerHost = 4
+        }
+        return OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(6, 5, TimeUnit.MINUTES))
+            .addInterceptor(UserAgentInterceptor(defaultAccept = UserAgentInterceptor.ACCEPT_ANY))
+            .addInterceptor(HttpsRedirectInterceptor())
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(35, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(true)
             .build()
     }
@@ -113,35 +202,39 @@ object NetworkModule {
             .build()
 
     @Provides @Singleton
-    fun provideWikimediaApi(client: OkHttpClient, json: Json): WikimediaApi =
+    fun provideWikimediaApi(@ApiHttpClient client: OkHttpClient, json: Json): WikimediaApi =
         buildRetrofit("https://commons.wikimedia.org/", client, json).create(WikimediaApi::class.java)
 
     @Provides @Singleton
-    fun provideNasaApi(client: OkHttpClient, json: Json): NasaApi =
+    fun provideNasaApi(@ApiHttpClient client: OkHttpClient, json: Json): NasaApi =
         buildRetrofit("https://images-api.nasa.gov/", client, json).create(NasaApi::class.java)
 
     @Provides @Singleton
-    fun provideInternetArchiveApi(client: OkHttpClient, json: Json): InternetArchiveApi =
+    fun provideInternetArchiveApi(@ApiHttpClient client: OkHttpClient, json: Json): InternetArchiveApi =
         buildRetrofit("https://archive.org/", client, json).create(InternetArchiveApi::class.java)
 
     @Provides @Singleton
-    fun provideOpenverseApi(client: OkHttpClient, json: Json): OpenverseApi =
+    fun provideOpenverseApi(@ApiHttpClient client: OkHttpClient, json: Json): OpenverseApi =
         buildRetrofit("https://api.openverse.org/", client, json).create(OpenverseApi::class.java)
 
     @Provides @Singleton
-    fun provideUnsplashApi(client: OkHttpClient, json: Json): UnsplashApi =
+    fun provideClevelandArtApi(@ApiHttpClient client: OkHttpClient, json: Json): ClevelandArtApi =
+        buildRetrofit("https://openaccess-api.clevelandart.org/", client, json).create(ClevelandArtApi::class.java)
+
+    @Provides @Singleton
+    fun provideUnsplashApi(@ApiHttpClient client: OkHttpClient, json: Json): UnsplashApi =
         buildRetrofit("https://api.unsplash.com/", client, json).create(UnsplashApi::class.java)
 
     @Provides @Singleton
-    fun providePixabayApi(client: OkHttpClient, json: Json): PixabayApi =
+    fun providePixabayApi(@ApiHttpClient client: OkHttpClient, json: Json): PixabayApi =
         buildRetrofit("https://pixabay.com/", client, json).create(PixabayApi::class.java)
 
     @Provides @Singleton
-    fun provideGiphyApi(client: OkHttpClient, json: Json): GiphyApi =
+    fun provideGiphyApi(@ApiHttpClient client: OkHttpClient, json: Json): GiphyApi =
         buildRetrofit("https://api.giphy.com/", client, json).create(GiphyApi::class.java)
 
     @Provides @Singleton
-    fun provideYouTubeApi(client: OkHttpClient, json: Json): YouTubeApi =
+    fun provideYouTubeApi(@ApiHttpClient client: OkHttpClient, json: Json): YouTubeApi =
         buildRetrofit("https://www.googleapis.com/", client, json).create(YouTubeApi::class.java)
 }
 
@@ -176,6 +269,7 @@ object ProviderModule {
         nasa: NasaProvider,
         archive: InternetArchiveProvider,
         openverse: OpenverseProvider,
+        clevelandArt: ClevelandArtProvider,
         unsplash: UnsplashProvider,
         pixabay: PixabayProvider,
         giphy: GiphyProvider,
@@ -185,6 +279,7 @@ object ProviderModule {
         nasa,
         archive,
         openverse,
+        clevelandArt,
         unsplash,
         pixabay,
         giphy,

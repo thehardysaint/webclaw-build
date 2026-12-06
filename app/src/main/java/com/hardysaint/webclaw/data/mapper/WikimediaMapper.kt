@@ -4,6 +4,7 @@ import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.core.util.HtmlCleaner
 import com.hardysaint.webclaw.core.util.MediaClassifier
 import com.hardysaint.webclaw.core.util.UrlValidator
+import com.hardysaint.webclaw.core.util.WikimediaUrlHelper
 import com.hardysaint.webclaw.data.network.api.WikimediaPageDto
 import com.hardysaint.webclaw.domain.model.DownloadPermission
 import com.hardysaint.webclaw.domain.model.LicenseInfo
@@ -33,9 +34,10 @@ object WikimediaMapper {
         val mime = info.mime?.lowercase(Locale.US)?.trim()
         if (mime != null && (mime.startsWith("audio/") || mime in excludedMimes)) return null
 
-        val rawFileUrl = UrlValidator.sanitizeHttpsUrl(info.url)
-        val thumbUrl = UrlValidator.sanitizeHttpsUrl(info.thumburl)
+        val rawFileUrl = WikimediaUrlHelper.normalizeUrl(info.url)
+        val thumbUrl = WikimediaUrlHelper.normalizeUrl(info.thumburl)
             ?: rawFileUrl?.takeIf { mime?.startsWith("image/") == true }
+                ?.let { WikimediaUrlHelper.buildDirectThumbnailUrl(it, WikimediaUrlHelper.GRID_THUMB_WIDTH, info.width) ?: it }
             ?: return null
 
         val sourceUrl = UrlValidator.sanitizeHttpsUrl(info.descriptionurl)
@@ -90,9 +92,14 @@ object WikimediaMapper {
             tags = categories
         )
 
+        val isTheoraVideo = mime == "video/ogg" ||
+            rawFileUrl?.substringBefore('?')?.lowercase(Locale.US)?.endsWith(".ogv") == true
+
         val playbackMode = when {
             mime == "image/gif" -> PlaybackMode.ANIMATED_IMAGE
             mime == "image/webp" && mediaType == MediaType.ANIMATION -> PlaybackMode.ANIMATED_IMAGE
+            // Android Media3 cannot decode Ogg Theora (.ogv) natively without an external FFmpeg decoder.
+            mime?.startsWith("video/") == true && isTheoraVideo -> PlaybackMode.EXTERNAL_ONLY
             mime?.startsWith("video/") == true && rawFileUrl != null -> PlaybackMode.IN_APP_VIDEO
             mime == "image/svg+xml" || mime?.startsWith("image/") == true -> PlaybackMode.IMAGE_VIEWER
             else -> PlaybackMode.UNSUPPORTED
@@ -114,7 +121,12 @@ object WikimediaMapper {
         val previewUrl = when {
             mime == "image/gif" -> rawFileUrl ?: thumbUrl
             mime == "image/svg+xml" -> thumbUrl
-            else -> thumbUrl
+            mime?.startsWith("video/") == true -> thumbUrl
+            else -> WikimediaUrlHelper.buildDirectThumbnailUrl(
+                originalUrl = rawFileUrl,
+                targetWidth = WikimediaUrlHelper.VIEWER_PREVIEW_WIDTH,
+                originalWidth = info.width
+            ) ?: thumbUrl
         }
 
         return MediaItem(
@@ -126,8 +138,8 @@ object WikimediaMapper {
             mediaType = mediaType,
             thumbnailUrl = thumbUrl,
             previewUrl = previewUrl,
-            fullUrl = if (mime?.startsWith("video/") == true) thumbUrl else (rawFileUrl ?: thumbUrl),
-            streamUrl = if (mime?.startsWith("video/") == true) rawFileUrl else null,
+            fullUrl = if (mime?.startsWith("video/") == true && !isTheoraVideo) thumbUrl else (rawFileUrl ?: thumbUrl),
+            streamUrl = if (playbackMode == PlaybackMode.IN_APP_VIDEO) rawFileUrl else null,
             sourceUrl = sourceUrl,
             sourceDomain = "commons.wikimedia.org",
             author = artist,

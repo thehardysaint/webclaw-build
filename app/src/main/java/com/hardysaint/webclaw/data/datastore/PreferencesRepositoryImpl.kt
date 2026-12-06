@@ -79,7 +79,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                 defaultSort = prefs[Keys.DEFAULT_SORT]?.let { runCatching { SortOption.valueOf(it) }.getOrNull() }
                     ?: SortOption.POPULAR,
                 autoplayGifs = prefs[Keys.AUTOPLAY_GIFS] ?: true,
-                autoplayVideoPreviews = prefs[Keys.AUTOPLAY_VIDEO_PREVIEWS] ?: false,
+                autoplayVideoPreviews = prefs[Keys.AUTOPLAY_VIDEO_PREVIEWS] ?: true,
                 playbackQuality = prefs[Keys.PLAYBACK_QUALITY]?.let { runCatching { PlaybackQuality.valueOf(it) }.getOrNull() }
                     ?: PlaybackQuality.AUTO,
                 muteVideosByDefault = prefs[Keys.MUTE_VIDEOS] ?: false,

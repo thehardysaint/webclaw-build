@@ -57,11 +57,13 @@ fun LoadingSkeletonGrid(
     ) {
         items(10) { idx ->
             val ratio = skeletonRatios[idx % skeletonRatios.size]
+            val cardShape = RoundedCornerShape(16.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(cardShape)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), cardShape)
             ) {
                 ShimmerBox(
                     modifier = Modifier

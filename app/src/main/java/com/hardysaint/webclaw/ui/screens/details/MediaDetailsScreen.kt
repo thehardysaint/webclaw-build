@@ -67,7 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
 import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.DownloadPermission
@@ -157,10 +157,12 @@ fun MediaDetailsScreen(
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .clickable { onOpenViewer(item) }
                     ) {
-                        AsyncImage(
-                            model = item.previewUrl ?: item.thumbnailUrl,
+                        WebClawMediaImage(
+                            candidateUrls = item.viewerImageCandidateUrls(),
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
+                            fallbackLabel = item.formatLabel ?: item.mediaType.shortBadge,
+                            allowRetry = true,
                             modifier = Modifier.fillMaxSize()
                         )
                         MediaTypeBadge(

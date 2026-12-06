@@ -87,6 +87,49 @@ data class MediaItem(
             downloadPermission == DownloadPermission.ALLOWED && it.isNotBlank()
         }
 
+    /**
+     * Ordered, deduplicated preview URLs for cards and list thumbnails.
+     * Excludes direct video files so Coil never downloads huge video payloads for grid tiles.
+     */
+    fun imageCandidateUrls(preferAnimated: Boolean = false): List<String> {
+        val raw = if (preferAnimated && mediaType == MediaType.GIF) {
+            listOf(previewUrl, fullUrl, thumbnailUrl)
+        } else {
+            listOf(thumbnailUrl, previewUrl, fullUrl)
+        }
+        return raw.mapNotNull { candidate ->
+            candidate?.trim()?.takeIf { url ->
+                url.isNotBlank() && !com.hardysaint.webclaw.core.util.UrlValidator.isLikelyVideoFileUrl(url)
+            }
+        }.distinct()
+    }
+
+    /**
+     * Ordered, deduplicated candidate URLs for the full-screen image viewer.
+     * Respects [quality] (`DATA_SAVER` prefers thumbnails/previews, `HIGH` prefers originals up to
+     * 16 MB, `AUTO` avoids multi-megabyte >8 MB originals on first load) while always keeping
+     * [thumbnailUrl] as a guaranteed last-resort fallback.
+     */
+    fun viewerImageCandidateUrls(quality: PlaybackQuality = PlaybackQuality.AUTO): List<String> {
+        val sizeBytes = fileSizeBytes ?: 0L
+        val isSvg = mimeType == "image/svg+xml"
+        val raw = when {
+            isSvg -> listOf(previewUrl, thumbnailUrl, fullUrl)
+            quality == PlaybackQuality.DATA_SAVER -> listOf(thumbnailUrl, previewUrl, fullUrl)
+            quality == PlaybackQuality.HIGH -> {
+                if (sizeBytes > 16_000_000L) listOf(previewUrl, fullUrl, thumbnailUrl)
+                else listOf(fullUrl, previewUrl, thumbnailUrl)
+            }
+            sizeBytes > 8_000_000L -> listOf(previewUrl, thumbnailUrl, fullUrl)
+            else -> listOf(fullUrl, previewUrl, thumbnailUrl)
+        }
+        return raw.mapNotNull { candidate ->
+            candidate?.trim()?.takeIf { url ->
+                url.isNotBlank() && !com.hardysaint.webclaw.core.util.UrlValidator.isLikelyVideoFileUrl(url)
+            }
+        }.distinct()
+    }
+
     val aspectRatio: Float
         get() {
             val w = width

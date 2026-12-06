@@ -2,15 +2,17 @@ package com.hardysaint.webclaw.ui.components
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -37,31 +38,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
-import coil3.gif.repeatCount
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.MediaType
 import com.hardysaint.webclaw.domain.model.PlaybackMode
+import com.hardysaint.webclaw.domain.model.ProviderId
 import com.hardysaint.webclaw.ui.theme.BadgeAnim
 import com.hardysaint.webclaw.ui.theme.BadgeArt
 import com.hardysaint.webclaw.ui.theme.BadgeGif
 import com.hardysaint.webclaw.ui.theme.BadgeScrim
 import com.hardysaint.webclaw.ui.theme.BadgeVideo
 import com.hardysaint.webclaw.ui.theme.BadgeWall
+import com.hardysaint.webclaw.ui.theme.ClawAmber
+import com.hardysaint.webclaw.ui.theme.ClawCyan
+import com.hardysaint.webclaw.ui.theme.ClawIndigo
+import com.hardysaint.webclaw.ui.theme.ClawRose
 import com.hardysaint.webclaw.ui.theme.LocalReduceMotion
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,32 +79,23 @@ fun MediaCard(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
-    val shape = RoundedCornerShape(14.dp)
-
-    val imageUrl = if (item.mediaType == MediaType.GIF && autoplayGifs) {
-        item.previewUrl ?: item.thumbnailUrl
-    } else {
-        item.thumbnailUrl
+    val shape = RoundedCornerShape(if (compact) 13.dp else 16.dp)
+    val candidates = remember(item.id, item.thumbnailUrl, item.previewUrl, item.fullUrl, autoplayGifs) {
+        item.imageCandidateUrls(preferAnimated = autoplayGifs)
     }
-
-    val request = ImageRequest.Builder(context)
-        .data(imageUrl)
-        .crossfade(!reduceMotion)
-        .apply {
-            if (!autoplayGifs && item.mediaType == MediaType.GIF) {
-                repeatCount(0)
-            }
-        }
-        .build()
+    val bookmarkScale by animateFloatAsState(
+        targetValue = if (isBookmarked) 1.08f else 1f,
+        animationSpec = if (reduceMotion) tween(0) else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "bookmark_scale"
+    )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
+            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), shape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onMoreClick
@@ -113,89 +107,98 @@ fun MediaCard(
                 .aspectRatio(item.aspectRatio)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
-            SubcomposeAsyncImage(
-                model = request,
+            WebClawMediaImage(
+                candidateUrls = candidates,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = {
-                    ShimmerBox(modifier = Modifier.fillMaxSize())
-                },
-                error = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.BrokenImage,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Text(
-                                text = item.formatLabel ?: item.mediaType.shortBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                isAnimatedGif = item.mediaType == MediaType.GIF,
+                autoplayGif = autoplayGifs,
+                fallbackLabel = item.formatLabel ?: item.mediaType.shortBadge,
+                allowRetry = true,
+                modifier = Modifier.fillMaxSize()
             )
 
-            // Top-left media type badge (for non-standard image types)
+            // Subtle top & bottom gradient scrims for crisp overlay legibility on bright media
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0x6606080C), Color.Transparent)
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0x5206080C))
+                        )
+                    )
+            )
+
+            // Top-left media type badge
             if (item.mediaType != MediaType.IMAGE) {
                 MediaTypeBadge(
                     mediaType = item.mediaType,
                     durationMs = item.durationMs,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(7.dp)
+                        .padding(if (compact) 6.dp else 8.dp)
                 )
             } else if (item.formatLabel == "SVG") {
                 SmallOverlayPill(
                     text = "SVG",
-                    background = BadgeArt.copy(alpha = 0.88f),
+                    background = BadgeArt.copy(alpha = 0.9f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(7.dp)
+                        .padding(if (compact) 6.dp else 8.dp)
                 )
             }
 
-            // Center subtle play glyph for videos
+            // Center frosted play glyph for video items
             if (item.mediaType == MediaType.VIDEO || item.playbackMode == PlaybackMode.EXTERNAL_ONLY) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(if (compact) 32.dp else 40.dp)
+                        .size(if (compact) 34.dp else 44.dp)
                         .clip(CircleShape)
-                        .background(BadgeScrim)
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                        .background(Color(0xAA080B10))
+                        .border(1.25.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = "Play video",
                         tint = Color.White,
-                        modifier = Modifier.size(if (compact) 20.dp else 24.dp)
+                        modifier = Modifier.size(if (compact) 20.dp else 26.dp)
                     )
                 }
             }
 
-            // Top-right quick bookmark button
+            // Top-right quick bookmark toggle
             Surface(
                 onClick = onBookmarkClick,
                 shape = CircleShape,
-                color = if (isBookmarked) MaterialTheme.colorScheme.primary else BadgeScrim,
+                color = if (isBookmarked) MaterialTheme.colorScheme.primary else Color(0x9E080B10),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
+                    .padding(if (compact) 5.dp else 7.dp)
                     .size(if (compact) 28.dp else 32.dp)
+                    .graphicsLayer {
+                        scaleX = bookmarkScale
+                        scaleY = bookmarkScale
+                    }
+                    .border(
+                        width = 0.75.dp,
+                        color = if (isBookmarked) Color.Transparent else Color.White.copy(alpha = 0.24f),
+                        shape = CircleShape
+                    )
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -207,19 +210,24 @@ fun MediaCard(
                 }
             }
 
-            // Bottom subtle gradient for contrast + resolution tag when available
-            val resTag = FormatUtils.formatDuration(item.durationMs)
-                ?: if (item.width != null && item.height != null && maxOf(item.width, item.height) >= 2560 && !compact) {
-                    if (maxOf(item.width, item.height) >= 3840) "4K" else "HD+"
-                } else null
-
-            if (resTag != null && item.mediaType == MediaType.IMAGE) {
+            // Bottom-right resolution / quality pill when supplied by source
+            val resTag = if (item.mediaType == MediaType.IMAGE && item.width != null && item.height != null && !compact) {
+                val maxSide = maxOf(item.width, item.height)
+                when {
+                    maxSide >= 3840 -> "4K"
+                    maxSide >= 2560 -> "HD+"
+                    else -> null
+                }
+            } else {
+                null
+            }
+            if (resTag != null) {
                 SmallOverlayPill(
                     text = resTag,
-                    background = BadgeScrim,
+                    background = Color(0xAD080B10),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
+                        .padding(7.dp)
                 )
             }
         }
@@ -228,32 +236,42 @@ fun MediaCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+                    .padding(start = 11.dp, end = 3.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        text = buildString {
-                            append(item.providerId.shortName)
-                            if (!item.author.isNullOrBlank()) {
-                                append(" · ")
-                                append(item.author)
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Spacer(Modifier.height(2.5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(providerAccentColor(item.providerId))
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = buildString {
+                                append(item.providerId.shortName)
+                                if (!item.author.isNullOrBlank()) {
+                                    append(" · ")
+                                    append(item.author)
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onMoreClick,
@@ -274,6 +292,13 @@ fun MediaCard(
                     .padding(horizontal = 7.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(providerAccentColor(item.providerId))
+                )
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = item.providerId.shortName,
                     style = MaterialTheme.typography.labelSmall,
@@ -287,6 +312,18 @@ fun MediaCard(
     }
 }
 
+fun providerAccentColor(providerId: ProviderId): Color = when (providerId) {
+    ProviderId.WIKIMEDIA -> ClawCyan
+    ProviderId.NASA -> BadgeAnim
+    ProviderId.INTERNET_ARCHIVE -> ClawAmber
+    ProviderId.OPENVERSE -> ClawIndigo
+    ProviderId.CLEVELAND_ART -> Color(0xFF52D6A0)
+    ProviderId.UNSPLASH -> Color(0xFFD0D7E5)
+    ProviderId.PIXABAY -> BadgeWall
+    ProviderId.GIPHY -> BadgeGif
+    ProviderId.YOUTUBE -> ClawRose
+}
+
 @Composable
 fun MediaTypeBadge(
     mediaType: MediaType,
@@ -294,11 +331,11 @@ fun MediaTypeBadge(
     modifier: Modifier = Modifier
 ) {
     val bg = when (mediaType) {
-        MediaType.VIDEO -> BadgeVideo.copy(alpha = 0.9f)
-        MediaType.GIF -> BadgeGif.copy(alpha = 0.9f)
-        MediaType.ANIMATION -> BadgeAnim.copy(alpha = 0.9f)
-        MediaType.ILLUSTRATION -> BadgeArt.copy(alpha = 0.9f)
-        MediaType.WALLPAPER -> BadgeWall.copy(alpha = 0.9f)
+        MediaType.VIDEO -> BadgeVideo.copy(alpha = 0.92f)
+        MediaType.GIF -> BadgeGif.copy(alpha = 0.92f)
+        MediaType.ANIMATION -> BadgeAnim.copy(alpha = 0.92f)
+        MediaType.ILLUSTRATION -> BadgeArt.copy(alpha = 0.92f)
+        MediaType.WALLPAPER -> BadgeWall.copy(alpha = 0.92f)
         MediaType.IMAGE, MediaType.OTHER -> BadgeScrim
     }
     val durationText = FormatUtils.formatDuration(durationMs)
@@ -324,8 +361,9 @@ fun SmallOverlayPill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
             .background(background)
+            .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(7.dp))
             .padding(horizontal = 6.dp, vertical = 2.5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -361,7 +399,7 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
         initialValue = -300f,
         targetValue = 900f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_shift"

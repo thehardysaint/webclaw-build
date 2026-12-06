@@ -101,7 +101,13 @@ data class SavedMediaEntity(
             tags = tags,
             playbackMode = playback,
             downloadPermission = dlPerm,
-            detailsResolved = streamUrl != null || fullUrl != null
+            // Videos (e.g. NASA / Internet Archive) store poster URL in fullUrl before stream resolution;
+            // only treat them as resolved once a playable streamUrl is actually persisted.
+            detailsResolved = if (playback == PlaybackMode.IN_APP_VIDEO) {
+                !streamUrl.isNullOrBlank()
+            } else {
+                !fullUrl.isNullOrBlank()
+            }
         )
     }
 
@@ -235,28 +241,36 @@ data class ViewHistoryEntity(
     val downloadPermission: String,
     val viewedAt: Long
 ) {
-    fun toMediaItem(): MediaItem = MediaItem(
-        id = mediaId,
-        providerId = ProviderId.fromId(providerId) ?: ProviderId.WIKIMEDIA,
-        externalId = externalId,
-        title = title,
-        mediaType = runCatching { MediaType.valueOf(mediaType) }.getOrDefault(MediaType.IMAGE),
-        thumbnailUrl = thumbnailUrl,
-        previewUrl = previewUrl,
-        fullUrl = fullUrl,
-        streamUrl = streamUrl,
-        sourceUrl = sourceUrl,
-        sourceDomain = sourceDomain,
-        author = author,
-        width = width,
-        height = height,
-        durationMs = durationMs,
-        mimeType = mimeType,
-        formatLabel = formatLabel,
-        license = licenseShortName?.let { LicenseInfo(shortName = it) },
-        playbackMode = runCatching { PlaybackMode.valueOf(playbackMode) }.getOrDefault(PlaybackMode.IMAGE_VIEWER),
-        downloadPermission = runCatching { DownloadPermission.valueOf(downloadPermission) }.getOrDefault(DownloadPermission.ALLOWED)
-    )
+    fun toMediaItem(): MediaItem {
+        val playback = runCatching { PlaybackMode.valueOf(playbackMode) }.getOrDefault(PlaybackMode.IMAGE_VIEWER)
+        return MediaItem(
+            id = mediaId,
+            providerId = ProviderId.fromId(providerId) ?: ProviderId.WIKIMEDIA,
+            externalId = externalId,
+            title = title,
+            mediaType = runCatching { MediaType.valueOf(mediaType) }.getOrDefault(MediaType.IMAGE),
+            thumbnailUrl = thumbnailUrl,
+            previewUrl = previewUrl,
+            fullUrl = fullUrl,
+            streamUrl = streamUrl,
+            sourceUrl = sourceUrl,
+            sourceDomain = sourceDomain,
+            author = author,
+            width = width,
+            height = height,
+            durationMs = durationMs,
+            mimeType = mimeType,
+            formatLabel = formatLabel,
+            license = licenseShortName?.let { LicenseInfo(shortName = it) },
+            playbackMode = playback,
+            downloadPermission = runCatching { DownloadPermission.valueOf(downloadPermission) }.getOrDefault(DownloadPermission.ALLOWED),
+            detailsResolved = if (playback == PlaybackMode.IN_APP_VIDEO) {
+                !streamUrl.isNullOrBlank()
+            } else {
+                !fullUrl.isNullOrBlank()
+            }
+        )
+    }
 
     companion object {
         fun fromDomain(item: MediaItem, viewedAt: Long = System.currentTimeMillis()): ViewHistoryEntity =

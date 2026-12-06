@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FitScreen
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,29 +72,36 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
-import coil3.compose.SubcomposeAsyncImage
 import coil3.gif.repeatCount
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.hardysaint.webclaw.LocalInPictureInPicture
 import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.DownloadPermission
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.PlaybackMode
+import com.hardysaint.webclaw.domain.model.PlaybackQuality
 import com.hardysaint.webclaw.ui.components.AddToCollectionSheet
 import com.hardysaint.webclaw.ui.components.ErrorStateView
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -110,11 +119,14 @@ fun MediaViewerScreen(
     val selectedCollectionIds by viewModel.selectedItemCollectionIds.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val inPip = LocalInPictureInPicture.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showChrome by remember { mutableStateOf(true) }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
     var showCollectionSheet by remember { mutableStateOf(false) }
+    var dismissDragOffsetY by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
@@ -153,20 +165,70 @@ fun MediaViewerScreen(
                         pageCount = { state.queue.size }
                     )
 
-                    LaunchedEffect(pagerState) {
+                    LaunchedEffect(pagerState, prefs.playbackQuality) {
                         snapshotFlow { pagerState.settledPage }
                             .distinctUntilChanged()
                             .collect { page ->
                                 isCurrentPageZoomed = false
+                                dismissDragOffsetY = 0f
                                 viewModel.onPageSettled(page)
+
+                                // Warm Coil cache for neighboring pages when not in Data Saver mode.
+                                if (prefs.playbackQuality != PlaybackQuality.DATA_SAVER) {
+                                    val loader = SingletonImageLoader.get(context)
+                                    listOf(page + 1, page - 1).forEach { neighborIdx ->
+                                        val neighbor = state.queue.getOrNull(neighborIdx) ?: return@forEach
+                                        val prefetchUrl = neighbor.viewerImageCandidateUrls(prefs.playbackQuality).firstOrNull()
+                                            ?: return@forEach
+                                        loader.enqueue(
+                                            ImageRequest.Builder(context)
+                                                .data(prefetchUrl)
+                                                .build()
+                                        )
+                                    }
+                                }
                             }
+                    }
+
+                    val dismissProgress = (kotlin.math.abs(dismissDragOffsetY) / 480f).coerceIn(0f, 1f)
+                    val dismissModifier = if (!isCurrentPageZoomed && !inPip) {
+                        Modifier
+                            .pointerInput(pagerState.settledPage) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { _, dragAmount ->
+                                        val next = dismissDragOffsetY + dragAmount
+                                        if (next >= 0f || dismissDragOffsetY > 0f) {
+                                            dismissDragOffsetY = next.coerceAtLeast(0f)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (dismissDragOffsetY > 240f) {
+                                            onBack()
+                                        } else {
+                                            dismissDragOffsetY = 0f
+                                        }
+                                    },
+                                    onDragCancel = { dismissDragOffsetY = 0f }
+                                )
+                            }
+                            .graphicsLayer {
+                                translationY = dismissDragOffsetY
+                                val s = 1f - (dismissProgress * 0.14f)
+                                scaleX = s
+                                scaleY = s
+                                alpha = 1f - (dismissProgress * 0.35f)
+                            }
+                    } else {
+                        Modifier
                     }
 
                     HorizontalPager(
                         state = pagerState,
-                        userScrollEnabled = !isCurrentPageZoomed,
+                        userScrollEnabled = !isCurrentPageZoomed && dismissDragOffsetY < 10f,
                         key = { idx -> state.queue[idx].id },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(dismissModifier)
                     ) { pageIndex ->
                         val item = state.queue[pageIndex]
                         val isResolving = item.id in state.resolvingIds
@@ -175,6 +237,7 @@ fun MediaViewerScreen(
                         when (item.playbackMode) {
                             PlaybackMode.IMAGE_VIEWER -> ZoomableImagePage(
                                 item = item,
+                                playbackQuality = prefs.playbackQuality,
                                 onToggleChrome = { showChrome = !showChrome },
                                 onZoomChanged = { zoomed ->
                                     if (pageIndex == pagerState.currentPage) {
@@ -192,39 +255,51 @@ fun MediaViewerScreen(
 
                             PlaybackMode.IN_APP_VIDEO -> {
                                 val stream = item.streamUrl
+                                val posters = remember(item.id, item.thumbnailUrl, item.previewUrl, item.fullUrl) {
+                                    item.imageCandidateUrls(preferAnimated = false)
+                                }
                                 when {
                                     stream != null -> InAppVideoPlayer(
                                         streamUrl = stream,
+                                        posterCandidateUrls = posters,
                                         isActivePage = isActive,
+                                        autoplay = prefs.autoplayVideoPreviews,
                                         mutedByDefault = prefs.muteVideosByDefault,
+                                        playbackQuality = prefs.playbackQuality,
                                         showChrome = showChrome,
                                         exoPlayerFactory = viewModel.exoPlayerFactory,
                                         onToggleChrome = { showChrome = !showChrome },
-                                        onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                                        onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) },
+                                        aspectWidth = item.width ?: 16,
+                                        aspectHeight = item.height ?: 9
                                     )
 
-                                    isResolving -> {
+                                    isResolving || !item.detailsResolved -> {
                                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            AsyncImage(
-                                                model = item.thumbnailUrl,
+                                            WebClawMediaImage(
+                                                candidateUrls = posters,
                                                 contentDescription = item.title,
                                                 contentScale = ContentScale.Fit,
+                                                showShimmer = false,
+                                                containerColor = Color.Black,
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(Color(0xC80A0C10))
-                                                    .padding(18.dp)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(Color(0xCC0A0C10))
+                                                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                                                    .padding(horizontal = 22.dp, vertical = 18.dp)
                                             ) {
                                                 CircularProgressIndicator(
                                                     color = MaterialTheme.colorScheme.primary,
+                                                    strokeWidth = 2.8.dp,
                                                     modifier = Modifier.size(32.dp)
                                                 )
-                                                Spacer(Modifier.height(8.dp))
+                                                Spacer(Modifier.height(10.dp))
                                                 Text(
-                                                    "Resolving video stream…",
+                                                    "Loading video stream…",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = Color.White
                                                 )
@@ -234,9 +309,10 @@ fun MediaViewerScreen(
 
                                     else -> ExternalPlaybackPage(
                                         item = item,
-                                        note = "No directly playable MP4/WebM stream was returned by ${item.providerId.displayName}. Open the original page to watch.",
+                                        note = "No directly playable MP4/WebM stream was returned by ${item.providerId.displayName}. Retry or open the original page to watch.",
                                         onToggleChrome = { showChrome = !showChrome },
-                                        onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                                        onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) },
+                                        onRetry = { viewModel.retryResolve(item.id) }
                                     )
                                 }
                             }
@@ -260,7 +336,7 @@ fun MediaViewerScreen(
 
                     // Top overlay bar
                     AnimatedVisibility(
-                        visible = showChrome && currentItem != null,
+                        visible = showChrome && currentItem != null && !inPip,
                         enter = fadeIn(),
                         exit = fadeOut(),
                         modifier = Modifier.align(Alignment.TopCenter)
@@ -324,7 +400,7 @@ fun MediaViewerScreen(
 
                     // Bottom overlay action dock
                     AnimatedVisibility(
-                        visible = showChrome && currentItem != null,
+                        visible = showChrome && currentItem != null && !inPip,
                         enter = fadeIn(),
                         exit = fadeOut(),
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -362,13 +438,19 @@ fun MediaViewerScreen(
                                         icon = if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                                         label = "Like",
                                         tint = if (isFav) MaterialTheme.colorScheme.error else Color.White,
-                                        onClick = { viewModel.toggleFavorite(item) }
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.toggleFavorite(item)
+                                        }
                                     )
                                     ViewerActionButton(
                                         icon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                         label = if (isSaved) "Saved" else "Save",
                                         tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.White,
-                                        onClick = { viewModel.toggleBookmark(item) }
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.toggleBookmark(item)
+                                        }
                                     )
                                     ViewerActionButton(
                                         icon = Icons.Outlined.CollectionsBookmark,
@@ -382,6 +464,7 @@ fun MediaViewerScreen(
                                         icon = Icons.Outlined.Download,
                                         label = "Download",
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (item.downloadPermission == DownloadPermission.ALLOWED) {
                                                 viewModel.enqueueDownload(item)
                                             } else {
@@ -449,6 +532,7 @@ private fun ViewerActionButton(
 @Composable
 private fun ZoomableImagePage(
     item: MediaItem,
+    playbackQuality: PlaybackQuality,
     onToggleChrome: () -> Unit,
     onZoomChanged: (Boolean) -> Unit
 ) {
@@ -467,8 +551,29 @@ private fun ZoomableImagePage(
         )
     }
 
-    val displayUrl = item.fullUrl?.takeIf { item.mimeType != "image/svg+xml" && (item.fileSizeBytes ?: 0L) <= 12_000_000L }
-        ?: item.bestDisplayUrl
+    val candidates = remember(item.id, item.fullUrl, item.previewUrl, item.thumbnailUrl, item.fileSizeBytes, item.mimeType, playbackQuality) {
+        item.viewerImageCandidateUrls(playbackQuality)
+    }
+    var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
+    var retryNonce by remember(candidates) { mutableIntStateOf(0) }
+    var isLoading by remember(candidates) { mutableStateOf(candidates.isNotEmpty()) }
+    var isFailed by remember(candidates) { mutableStateOf(candidates.isEmpty()) }
+    val activeUrl = candidates.getOrNull(candidateIndex)
+    val imageRequest = remember(activeUrl, retryNonce) {
+        activeUrl?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(true)
+                .apply {
+                    if (retryNonce > 0) {
+                        memoryCachePolicy(CachePolicy.WRITE_ONLY)
+                        diskCachePolicy(CachePolicy.WRITE_ONLY)
+                        memoryCacheKey("${url}_vr$retryNonce")
+                    }
+                }
+                .build()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -521,44 +626,93 @@ private fun ZoomableImagePage(
             },
         contentAlignment = Alignment.Center
     ) {
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(displayUrl)
-                .crossfade(true)
-                .build(),
-            contentDescription = item.title,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offset.x
-                    translationY = offset.y
+        // Keep already-cached thumbnail visible immediately while higher resolution streams in.
+        if (isLoading && activeUrl != item.thumbnailUrl) {
+            AsyncImage(
+                model = item.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (imageRequest != null && !isFailed) {
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = item.title,
+                contentScale = ContentScale.Fit,
+                onLoading = { isLoading = true },
+                onSuccess = {
+                    isLoading = false
+                    isFailed = false
                 },
-            loading = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AsyncImage(
-                        model = item.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-            },
-            error = {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+                onError = {
+                    if (candidateIndex + 1 < candidates.size) {
+                        candidateIndex += 1
+                        isLoading = true
+                    } else {
+                        isLoading = false
+                        isFailed = true
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+            )
+        }
+
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x880A0C10))
+                    .padding(12.dp)
+            ) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 2.6.dp,
+                    modifier = Modifier.size(30.dp)
                 )
             }
-        )
+        }
+
+        if (isFailed) {
+            Column(
+                modifier = Modifier
+                    .padding(28.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xE011141B))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Could not load preview", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Text(
+                    "The remote host may be temporarily rate-limiting requests.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.72f),
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = {
+                        candidateIndex = 0
+                        retryNonce += 1
+                        isFailed = false
+                        isLoading = true
+                    }
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Retry image")
+                }
+            }
+        }
 
         if (scale > 1.05f) {
             Surface(
@@ -598,7 +752,14 @@ private fun AnimatedGifPage(
     var isPlaying by remember(item.id) { mutableStateOf(initialPlaying) }
     var replayNonce by remember(item.id) { mutableIntStateOf(0) }
 
-    val gifUrl = item.fullUrl ?: item.previewUrl ?: item.thumbnailUrl
+    val candidates = remember(item.id, item.fullUrl, item.previewUrl, item.thumbnailUrl) {
+        item.imageCandidateUrls(preferAnimated = true)
+    }
+    var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
+    var isLoading by remember(candidates) { mutableStateOf(candidates.isNotEmpty()) }
+    var isFailed by remember(candidates) { mutableStateOf(candidates.isEmpty()) }
+
+    val gifUrl = candidates.getOrNull(candidateIndex) ?: item.thumbnailUrl
     val request = remember(gifUrl, isPlaying, replayNonce) {
         ImageRequest.Builder(context)
             .data(gifUrl)
@@ -614,23 +775,53 @@ private fun AnimatedGifPage(
             .pointerInput(item.id) { detectTapGestures(onTap = { onToggleChrome() }) },
         contentAlignment = Alignment.Center
     ) {
-        SubcomposeAsyncImage(
-            model = request,
-            contentDescription = item.title,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-            loading = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AsyncImage(
-                        model = item.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        if (isLoading && gifUrl != item.thumbnailUrl) {
+            AsyncImage(
+                model = item.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (!isFailed) {
+            AsyncImage(
+                model = request,
+                contentDescription = item.title,
+                contentScale = ContentScale.Fit,
+                onLoading = { isLoading = true },
+                onSuccess = {
+                    isLoading = false
+                    isFailed = false
+                },
+                onError = {
+                    if (candidateIndex + 1 < candidates.size) {
+                        candidateIndex += 1
+                        isLoading = true
+                    } else {
+                        isLoading = false
+                        isFailed = true
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (isLoading) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        if (isFailed) {
+            Button(
+                onClick = {
+                    candidateIndex = 0
+                    replayNonce += 1
+                    isFailed = false
+                    isLoading = true
                 }
+            ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Retry GIF")
             }
-        )
+        }
 
         if (showChrome) {
             Row(
@@ -675,18 +866,24 @@ private fun ExternalPlaybackPage(
     item: MediaItem,
     note: String,
     onToggleChrome: () -> Unit,
-    onOpenExternal: () -> Unit
+    onOpenExternal: () -> Unit,
+    onRetry: (() -> Unit)? = null
 ) {
+    val posters = remember(item.id, item.thumbnailUrl, item.previewUrl, item.fullUrl) {
+        item.imageCandidateUrls(preferAnimated = false)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(item.id) { detectTapGestures(onTap = { onToggleChrome() }) },
         contentAlignment = Alignment.Center
     ) {
-        AsyncImage(
-            model = item.previewUrl ?: item.thumbnailUrl,
+        WebClawMediaImage(
+            candidateUrls = posters,
             contentDescription = item.title,
             contentScale = ContentScale.Fit,
+            showShimmer = false,
+            containerColor = Color.Black,
             modifier = Modifier.fillMaxSize()
         )
         Box(
@@ -730,10 +927,19 @@ private fun ExternalPlaybackPage(
                 color = Color.White.copy(alpha = 0.78f),
                 textAlign = TextAlign.Center
             )
-            Button(onClick = onOpenExternal) {
-                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Watch on ${item.providerId.shortName}")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (onRetry != null) {
+                    OutlinedButton(onClick = onRetry) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Retry")
+                    }
+                }
+                Button(onClick = onOpenExternal) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Watch on ${item.providerId.shortName}")
+                }
             }
         }
     }

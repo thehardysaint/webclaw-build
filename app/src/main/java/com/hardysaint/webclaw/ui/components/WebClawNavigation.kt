@@ -1,5 +1,7 @@
 package com.hardysaint.webclaw.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +38,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +96,20 @@ fun WebClawBottomBar(
                 TopLevelDestination.entries.forEach { dest ->
                     val isSelected = currentRoute == dest.route
                     val interactionSource = remember { MutableInteractionSource() }
+                    val pillColor by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "nav_pill_${dest.route}"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(180),
+                        label = "nav_icon_${dest.route}"
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -113,22 +130,15 @@ fun WebClawBottomBar(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent
-                                )
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(pillColor)
+                                .padding(horizontal = 13.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
                                 contentDescription = null,
-                                tint = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = iconTint,
                                 modifier = Modifier.size(21.dp)
                             )
                         }

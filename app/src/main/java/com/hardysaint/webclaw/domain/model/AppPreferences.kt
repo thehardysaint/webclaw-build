@@ -32,7 +32,7 @@ data class AppPreferences(
     val preferredMediaTypes: Set<MediaType> = emptySet(),
     val defaultSort: SortOption = SortOption.POPULAR,
     val autoplayGifs: Boolean = true,
-    val autoplayVideoPreviews: Boolean = false,
+    val autoplayVideoPreviews: Boolean = true,
     val playbackQuality: PlaybackQuality = PlaybackQuality.AUTO,
     val muteVideosByDefault: Boolean = false,
     val downloadFolder: DownloadFolderOption = DownloadFolderOption.WEBCLAW_MEDIA,

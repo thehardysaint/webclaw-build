@@ -44,7 +44,24 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Compile Kotlin & run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --stacktrace 2>&1 | tee /tmp/gradle-test.log || {
+            python3 - <<'PY'
+          import os, re
+          root = os.getcwd()
+          shown = 0
+          with open("/tmp/gradle-test.log", encoding="utf-8", errors="replace") as fh:
+              for line in fh:
+                  m = re.match(r"^e:\s+file://([^:]+):(\d+):\d+\s+(.*)$", line.strip())
+                  if m and shown < 30:
+                      rel = os.path.relpath(m.group(1), root)
+                      msg = m.group(3).replace("%", "%25").replace("\r", "").replace("\n", " ")
+                      print(f"::error file={rel},line={m.group(2)},title=Kotlin Compile::{msg}")
+                      shown += 1
+          PY
+            exit 1
+          }
 
       - name: Summarize unit tests
         if: always()
@@ -66,6 +83,13 @@ jobs:
                   total += t; failures += fl; errors += er; skipped += sk
                   name = r.attrib.get("name", f).split(".")[-1]
                   suites.append(f"{name}:{t}")
+                  for tc in r.findall("testcase"):
+                      bad = tc.find("failure")
+                      if bad is None:
+                          bad = tc.find("error")
+                      if bad is not None:
+                          m = (bad.attrib.get("message") or bad.text or "Test failed").replace("\n", " ")[:400]
+                          print(f"::error title={name}.{tc.attrib.get('name', '?')}::{m}")
               msg = f"{total} tests ({total - failures - errors - skipped} passed, {failures} failed, {errors} errors, {skipped} skipped) | " + ", ".join(suites)
               print(f"::notice title=Unit Test Summary::{msg}")
           PY
@@ -98,18 +122,29 @@ jobs:
                       print(f"::error file={f},line={ln},title={iid}::{msg}")
                   else:
                       print(f"::error title={iid}::{msg}")
+              for iss in warns[:15]:
+                  iid = iss.attrib.get("id", "Lint")
+                  msg = iss.attrib.get("message", "").replace("\n", " ").replace("%", "%25")[:220]
+                  loc = iss.find("location")
+                  f = (loc.attrib.get("file", "") if loc is not None else "").replace(cwd, "")
+                  ln = loc.attrib.get("line", "1") if loc is not None else "1"
+                  if f:
+                      print(f"::warning file={f},line={ln},title={iid}::{msg}")
+                  else:
+                      print(f"::warning title={iid}::{msg}")
           PY
 
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Assemble debug & unsigned release APKs (verify R8)
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
 
-      - name: Report APK artifact size
+      - name: Report APK artifact sizes
         if: success()
         run: |
-          for apk in app/build/outputs/apk/debug/*.apk; do
+          for apk in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+            [ -f "$apk" ] || continue
             size=$(stat -c%s "$apk")
             mb=$(awk "BEGIN {printf \"%.2f\", $size/1048576}")
-            echo "::notice title=Debug APK::$(basename "$apk") (${mb} MB, ${size} bytes)"
+            echo "::notice title=APK Artifact::$(basename "$apk") (${mb} MB, ${size} bytes)"
           done
 
       - name: Upload unit test report

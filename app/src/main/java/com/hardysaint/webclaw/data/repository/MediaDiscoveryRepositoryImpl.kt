@@ -3,6 +3,7 @@ package com.hardysaint.webclaw.data.repository
 import com.hardysaint.webclaw.core.util.MediaClassifier
 import com.hardysaint.webclaw.data.database.dao.HistoryDao
 import com.hardysaint.webclaw.data.database.dao.SavedMediaDao
+import com.hardysaint.webclaw.data.database.entity.SavedMediaEntity
 import com.hardysaint.webclaw.domain.model.AggregatedMediaPage
 import com.hardysaint.webclaw.domain.model.MediaItem
 import com.hardysaint.webclaw.domain.model.MediaOrientation
@@ -188,7 +189,7 @@ class MediaDiscoveryRepositoryImpl @Inject constructor(
         if (!provider.isConfigured()) return local
 
         val fetched = try {
-            withTimeout(PROVIDER_TIMEOUT_MS) {
+            withTimeout(DETAILS_TIMEOUT_MS) {
                 provider.getMediaDetails(resolvedExternalId, local)
             }
         } catch (_: Exception) {
@@ -197,8 +198,25 @@ class MediaDiscoveryRepositoryImpl @Inject constructor(
 
         return when (fetched) {
             is ProviderResult.Success -> {
-                sessionStore.put(fetched.data)
-                fetched.data
+                val resolved = fetched.data
+                sessionStore.put(resolved)
+                // Persist enriched metadata (e.g. resolved video streamUrl, dimensions, duration)
+                // back into saved_media if the user already bookmarked or collected this item.
+                runCatching {
+                    val saved = savedMediaDao.getById(resolved.id)
+                    if (saved != null) {
+                        savedMediaDao.upsert(
+                            SavedMediaEntity.fromDomain(
+                                item = resolved,
+                                isBookmarked = saved.isBookmarked,
+                                isFavorite = saved.isFavorite,
+                                savedAt = saved.savedAt,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                }
+                resolved
             }
             is ProviderResult.Failure -> local
         }
@@ -242,6 +260,7 @@ class MediaDiscoveryRepositoryImpl @Inject constructor(
         }
 
     companion object {
-        private const val PROVIDER_TIMEOUT_MS = 12_000L
+        private const val PROVIDER_TIMEOUT_MS = 15_000L
+        private const val DETAILS_TIMEOUT_MS = 18_000L
     }
 }

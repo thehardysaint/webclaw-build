@@ -70,7 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.hardysaint.webclaw.ui.components.WebClawMediaImage
 import com.hardysaint.webclaw.core.util.ExternalActions
 import com.hardysaint.webclaw.core.util.FormatUtils
 import com.hardysaint.webclaw.domain.model.MediaItem
@@ -293,8 +293,8 @@ fun LibraryScreen(
                                         .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    AsyncImage(
-                                        model = record.localUri ?: record.thumbnailUrl,
+                                    WebClawMediaImage(
+                                        candidateUrls = listOfNotNull(record.localUri, record.thumbnailUrl),
                                         contentDescription = record.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
@@ -403,8 +403,8 @@ fun LibraryScreen(
                                     supportingContent = { Text("${col.itemCount} items") },
                                     leadingContent = {
                                         if (col.coverImageUrl != null) {
-                                            AsyncImage(
-                                                model = col.coverImageUrl,
+                                            WebClawMediaImage(
+                                                candidateUrls = listOf(col.coverImageUrl),
                                                 contentDescription = null,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
@@ -553,8 +553,8 @@ fun HistoryScreen(
                             headlineContent = { Text(entry.media.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text("${entry.media.providerId.displayName} · ${entry.media.mediaType.shortBadge}") },
                             leadingContent = {
-                                AsyncImage(
-                                    model = entry.media.thumbnailUrl,
+                                WebClawMediaImage(
+                                    candidateUrls = entry.media.imageCandidateUrls(preferAnimated = false),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))

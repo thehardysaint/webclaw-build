@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +43,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -225,6 +227,72 @@ fun SearchScreen(
                     onSelect = viewModel::updateMediaType,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
+
+                val f = state.filters
+                val hasSecondaryFilters = f.orientation != MediaOrientation.ANY ||
+                    f.resolution != ResolutionFilter.ANY ||
+                    f.aspectRatio != AspectRatioFilter.ANY ||
+                    f.dateFilter != DateFilter.ANY ||
+                    f.providers.isNotEmpty() ||
+                    f.sortOption != SortOption.RELEVANCE
+                if (hasSecondaryFilters) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    ) {
+                        if (f.sortOption != SortOption.RELEVANCE) {
+                            item(key = "f_sort") {
+                                ActiveFilterPill("Sort: ${f.sortOption.label}") {
+                                    viewModel.updateFilters(sortOption = SortOption.RELEVANCE)
+                                }
+                            }
+                        }
+                        if (f.orientation != MediaOrientation.ANY) {
+                            item(key = "f_orient") {
+                                ActiveFilterPill(f.orientation.label) {
+                                    viewModel.updateFilters(orientation = MediaOrientation.ANY)
+                                }
+                            }
+                        }
+                        if (f.resolution != ResolutionFilter.ANY) {
+                            item(key = "f_res") {
+                                ActiveFilterPill(f.resolution.label) {
+                                    viewModel.updateFilters(resolution = ResolutionFilter.ANY)
+                                }
+                            }
+                        }
+                        if (f.aspectRatio != AspectRatioFilter.ANY) {
+                            item(key = "f_ratio") {
+                                ActiveFilterPill(f.aspectRatio.label) {
+                                    viewModel.updateFilters(aspectRatio = AspectRatioFilter.ANY)
+                                }
+                            }
+                        }
+                        if (f.dateFilter != DateFilter.ANY) {
+                            item(key = "f_date") {
+                                ActiveFilterPill(f.dateFilter.label) {
+                                    viewModel.updateFilters(dateFilter = DateFilter.ANY)
+                                }
+                            }
+                        }
+                        f.providers.forEach { pid ->
+                            item(key = "f_prov_${pid.id}") {
+                                ActiveFilterPill(pid.shortName) {
+                                    viewModel.updateFilters(providers = f.providers - pid)
+                                }
+                            }
+                        }
+                        item(key = "f_clear_all") {
+                            TextButton(
+                                onClick = viewModel::resetFilters,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Reset", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -595,3 +663,24 @@ private fun FilterSection(
         }
     }
 }
+
+@Composable
+private fun ActiveFilterPill(
+    label: String,
+    onRemove: () -> Unit
+) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        trailingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = "Remove $label filter",
+                modifier = Modifier.size(14.dp)
+            )
+        },
+        shape = RoundedCornerShape(16.dp)
+    )
+}
+

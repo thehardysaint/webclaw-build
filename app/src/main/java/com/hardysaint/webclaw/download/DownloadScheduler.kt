@@ -1,6 +1,7 @@
 package com.hardysaint.webclaw.download
 
 import android.content.Context
+import androidx.core.net.toUri
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -8,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,6 +18,7 @@ interface DownloadScheduler {
     fun schedule(downloadId: Long): String
     fun cancel(workRequestId: String)
     fun deleteLocalFile(localUri: String)
+    fun deletePartialFile(downloadId: Long) {}
 }
 
 @Singleton
@@ -54,12 +57,18 @@ class WorkManagerDownloadScheduler @Inject constructor(
 
     override fun deleteLocalFile(localUri: String) {
         runCatching {
-            val uri = android.net.Uri.parse(localUri)
+            val uri = localUri.toUri()
             if (uri.scheme == "content") {
                 context.contentResolver.delete(uri, null, null)
             } else if (uri.scheme == "file" && uri.path != null) {
-                java.io.File(uri.path!!).delete()
+                File(uri.path!!).delete()
             }
+        }
+    }
+
+    override fun deletePartialFile(downloadId: Long) {
+        runCatching {
+            MediaDownloadWorker.partialFileFor(context, downloadId).delete()
         }
     }
 }

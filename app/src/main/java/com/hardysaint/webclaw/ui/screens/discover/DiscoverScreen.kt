@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -65,6 +66,7 @@ import com.hardysaint.webclaw.ui.components.WebClawWordmark
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(
+    reselectToken: Int = 0,
     onOpenViewer: (MediaItem) -> Unit,
     onOpenDetails: (MediaItem) -> Unit,
     onOpenSearch: () -> Unit,
@@ -90,6 +92,18 @@ fun DiscoverScreen(
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(state.selectedMediaType, state.sortOption) {
+        if (gridState.firstVisibleItemIndex > 0) {
+            gridState.animateScrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(reselectToken) {
+        if (reselectToken > 0) {
+            gridState.animateScrollToItem(0)
         }
     }
 
@@ -152,6 +166,15 @@ fun DiscoverScreen(
                     onSelect = viewModel::selectMediaType,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
+                if (state.isSwitchingFilter) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                }
             }
         }
     ) { innerPadding ->

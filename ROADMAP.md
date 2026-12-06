@@ -18,6 +18,7 @@ This roadmap tracks WebClaw's incremental progress from initial native Android f
 - [x] Zero-key provider: **NASA Image and Video Library** (search, discovery, `/asset/{id}` stream & full-res resolution)
 - [x] Zero-key provider: **Internet Archive** (advanced search, sorting, `/metadata/{id}` file resolution)
 - [x] Zero-key provider: **Openverse** (openly licensed image catalog search, orientation/size/category mapping, details)
+- [x] Zero-key provider: **Cleveland Museum of Art Open Access** (CC0 1.0 paintings, prints, drawings & museum photography with direct CDN images)
 - [x] Optional API-key providers implemented (`Unsplash`, `Pixabay`, `GIPHY`, `YouTube`) with safe `local.properties` / env-var injection and `REQUIRES_API_KEY` status indicators
 - [x] Infinite-scrolling masonry `Discover` feed with pull-to-refresh, media-type filters, sort selector, and cross-provider deduplication
 - [x] Universal `Search` with filters (type, source, orientation, minimum resolution, aspect ratio, date range, sort), suggestions, and history
@@ -27,10 +28,10 @@ This roadmap tracks WebClaw's incremental progress from initial native Android f
 - [x] High-resolution image viewer with pinch-to-zoom, double-tap zoom, clamped pan, and fit-to-screen reset
 - [x] Animated GIF & WebP viewing via Coil 3 with pause, resume, and replay controls
 - [x] SVG vector decoding via Coil 3 (`coil-svg`)
-- [x] In-app video playback via AndroidX Media3 ExoPlayer (play/pause, seek, speed, aspect ratio, mute, buffering, retry, lifecycle awareness)
-- [x] Platform-compliant external-only playback card (e.g. YouTube) and unsupported-format fallback
+- [x] In-app video playback via AndroidX Media3 ExoPlayer (`TextureView` surface, poster-until-first-frame, play/pause, `-10s`/`+10s` skip, seek, speed badge, aspect ratio, mute, buffering, retry, lifecycle awareness)
+- [x] Platform-compliant external-only playback card (e.g. YouTube, Ogg Theora) and unsupported-format fallback
 - [x] Dedicated Media Details screen showing only source-supplied metadata, license/attribution card, clickable tags, and native Android sharing
-- [ ] Picture-in-Picture transition controls inside active video playback (activity manifest support enabled; custom PiP action button planned)
+- [x] Picture-in-Picture transition controls inside active video playback (with auto-hidden overlay chrome)
 - [ ] Multi-page PDF/document inline preview renderer (currently shows clear fallback + open external source)
 
 ## Phase 4 — Personal Library *(Completed — Core)*
@@ -39,15 +40,15 @@ This roadmap tracks WebClaw's incremental progress from initial native Android f
 - [x] Favorites smart board
 - [x] Local browsing history (recently viewed media, past queries, recent providers) with individual & bulk deletion
 - [x] Background WorkManager + MediaStore Download Manager (progress, notifications, cancel, retry, duplicate prevention, license enforcement)
-- [ ] HTTP Range-based pause/resume for large partially downloaded video files
+- [x] HTTP Range-based pause/resume for large partially downloaded video files (`206 Partial Content` staged `.part` resume)
 
 ## Phase 5 — Advanced Discovery *(In Progress)*
 - [x] Image-Based Discovery screen (device image picker / URL input, dimension & orientation extraction, related in-app search, opt-in external Google Lens / TinEye lookup)
 - [x] "Find similar" keyword-based cross-provider discovery from Media Details
 - [x] Local media-type prioritization & hideable Explore categories
+- [x] On-device dominant color palette extraction & tap-to-add color tone search in Image-Based Discovery
 - [ ] Direct OAuth2 client-credentials flow for higher-quota Openverse usage
-- [ ] Additional open providers (e.g. Tenor, Smithsonian Open Access, Metropolitan Museum API, Europeana, Pexels)
-- [ ] On-device visual similarity / color-palette filtering
+- [ ] Additional open providers (e.g. Tenor, Metropolitan Museum API, Europeana, Pexels)
 
 ## Phase 6 — Optimization & Release *(Planned)*
 - [x] Comprehensive JVM unit tests (mappers, MockWebServer provider test, repository failure isolation, ViewModels, downloads)

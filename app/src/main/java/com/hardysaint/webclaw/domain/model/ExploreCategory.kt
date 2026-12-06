@@ -53,9 +53,9 @@ object DefaultExploreCategories {
         ),
         ExploreCategory(
             id = "digital_art",
-            title = "Digital Art & Illustration",
-            subtitle = "Illustrations, prints, vectors & paintings",
-            query = "illustration painting botanical poster",
+            title = "Fine Art & Illustration",
+            subtitle = "Museum paintings, prints, drawings & vectors",
+            query = "painting illustration botanical print",
             feedLabel = "Open art catalogs",
             accentHex = 0xFFFF6B9D,
             mediaType = MediaType.ILLUSTRATION

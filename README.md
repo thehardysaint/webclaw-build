@@ -11,18 +11,18 @@ WebClaw is a native Android visual media discovery platform built with Kotlin an
 ## Main Features
 
 - **Discover Feed** — Infinite-scrolling masonry (`LazyVerticalStaggeredGrid`) aggregating multiple independent media providers in parallel with round-robin interleaving, cross-provider deduplication, pull-to-refresh, media-type filters (`All`, `Images`, `Videos`, `GIFs`, `Animations`, `Illustrations`, `Wallpapers`, `Other`), sorting (`Relevance`, `Recent`, `Popular`, `Trending`, `Random`), loading skeletons, and non-fatal partial-provider error banners.
-- **Universal Search** — Simultaneous multi-provider search with live local suggestions, recent search history, and filter bottom sheet (media type, provider selection, orientation, minimum resolution when supplied, aspect ratio, date range, and sorting).
-- **Image-Based Discovery** — Select a local image or paste a public HTTPS image URL to inspect dimensions/orientation, derive related keywords for in-app provider search, or launch explicit opt-in external reverse image lookups (Google Lens / TinEye) in your browser.
+- **Universal Search** — Simultaneous multi-provider search with live local suggestions, recent search history, dismissible inline active-filter pills, and a filter bottom sheet (media type, provider selection, orientation, minimum resolution when supplied, aspect ratio, date range, and sorting).
+- **Image-Based Discovery** — Select a local image or paste a public HTTPS image URL to inspect dimensions/orientation, extract an on-device dominant color palette (with tappable hex/color-name keyword chips), run related in-app provider searches, or launch explicit opt-in external reverse image lookups (Google Lens / TinEye) in your browser.
 - **Explore** — Live spotlight carousels (`Featured & Popular`, `Space & Astronomy`, `Open Videos`), active source status strip, configurable category cards (with hide/restore controls), and randomized topic discovery.
-- **Universal Media Viewer** — Full-screen immersive `HorizontalPager` with swipe navigation:
-  - *Images / WebP / AVIF / SVG*: Pinch-to-zoom, double-tap zoom, clamped pan & drag, fit-to-screen reset, thumbnail-first loading.
+- **Universal Media Viewer** — Full-screen immersive `HorizontalPager` with swipe navigation, swipe-down-to-dismiss (when unzoomed), neighbor image prefetching (respecting `Data saver`), and haptic feedback:
+  - *Images / WebP / AVIF / SVG*: Pinch-to-zoom, double-tap zoom, clamped pan & drag, fit-to-screen reset, thumbnail-first loading, and quality-aware candidate URL fallback (`Auto` / `High` / `Data saver`).
   - *GIFs / Animated WebP*: Animated decoding via Coil 3 (`AnimatedImageDecoder` on API 28+, `GifDecoder` fallback) with pause, resume, and replay controls.
-  - *Videos*: Lifecycle-aware **AndroidX Media3 ExoPlayer** with custom OkHttp data source, play/pause, seek slider, duration/progress, playback speed (`0.5x`–`2.0x`), aspect-ratio switching (`Fit` / `Zoom` / `Fill`), mute toggle, buffering indicator, and retry/external fallback.
-  - *External-only & Unsupported Formats*: Respects platform rules (e.g., YouTube opens in the official app/browser with zero stream extraction) and displays clear explanations for unsupported file types.
+  - *Videos*: Lifecycle-aware **AndroidX Media3 ExoPlayer** (`TextureView` inside `HorizontalPager` for flicker-free paging) with poster-until-first-frame preview, custom HTTPS-upgrading OkHttp data source, play/pause, double-tap left/right & button `-10s`/`+10s` skip, loop toggle & replay, seek slider, duration/progress, playback speed (`0.5x`–`2.0x`), quality track/buffer profiles, aspect-ratio switching (`Fit` / `Zoom` / `Fill`), Picture-in-Picture mode, mute toggle, buffering indicator, and retry/external fallback.
+  - *External-only & Unsupported Formats*: Respects platform rules (e.g., YouTube opens in the official app/browser with zero stream extraction; Ogg Theora `.ogv` routes cleanly to external view) and displays clear explanations for unsupported file types.
 - **Media Details & Attribution** — Shows only metadata supplied by the original source (title, cleaned description, creator, provider, source domain, publication date, pixel dimensions, resolution tier, duration, MIME/format, file size, license, clickable license URL, copyable attribution, tappable tags, and original URL) plus "Find similar" search.
 - **Collections & Local Library** — Clear distinction between **online bookmarks** (lightweight metadata + source URL in Room — never auto-downloaded) and **downloaded files** (stored offline via MediaStore / app storage). Supports create/rename/delete collections, cover thumbnails, favorites, search/sort inside collections, sharing collection link summaries, and local browsing history.
-- **Download Manager** — Background WorkManager + OkHttp streaming downloads via Android `MediaStore` (`Pictures/WebClaw`, `Movies/WebClaw`, `Download/WebClaw`, or app-private storage), progress bars, notifications, cancel, retry, duplicate detection, and license/permission enforcement.
-- **Personalization & Settings** — Persisted via DataStore: Dark / Light / Follow-system theme, adaptive grid density (`Comfortable`, `Compact`, `Spacious`), reduced motion mode, provider manager with live connection tester, default sort, local media-type prioritization, GIF/video playback toggles, download folder, and local history/cache management.
+- **Download Manager** — Background WorkManager + OkHttp streaming downloads with staged `.part` **HTTP `Range` (`206 Partial Content`) resume** support, atomic Android `MediaStore` commits (`Pictures/WebClaw`, `Movies/WebClaw`, `Download/WebClaw`, or app-private storage), progress bars, notifications, cancel/pause, retry/resume, duplicate detection, free-space guard, and license/permission enforcement.
+- **Personalization & Settings** — Persisted via DataStore: Dark / Light / Follow-system theme, adaptive grid density (`Comfortable`, `Compact`, `Spacious`), reduced motion mode, provider manager with individual & one-tap **Test all** latency checker, default sort, local media-type prioritization, GIF/video playback toggles & quality profiles, download folder, live cache size readout, and local history/cache management.
 - **Adaptive Layouts** — Edge-to-edge UI supporting both compact phones (bottom navigation bar) and medium/expanded screens/tablets (`NavigationRail` and multi-column masonry grids).
 
 ---
@@ -78,7 +78,7 @@ Each provider implements the common `MediaProvider` interface managed by `Provid
 app/src/main/java/com/hardysaint/webclaw/
 ├── MainActivity.kt              # Edge-to-edge host, splash screen, dynamic system bars
 ├── WebClawApplication.kt        # Hilt entry, Coil 3 singleton ImageLoader, Hilt WorkManager config
-├── core/util/                   # UrlValidator, HtmlCleaner, FormatUtils, MediaClassifier, RouteIdCodec, ExternalActions
+├── core/util/                   # UrlValidator, WikimediaUrlHelper, ColorPaletteExtractor, HtmlCleaner, FormatUtils, MediaClassifier, RouteIdCodec, ExternalActions
 ├── domain/
 │   ├── model/                   # Unified MediaItem, SearchFilters, ProviderInfo, Collections, Downloads, Preferences
 │   ├── provider/                # MediaProvider & ProviderRegistry contracts
@@ -87,9 +87,9 @@ app/src/main/java/com/hardysaint/webclaw/
 ├── data/
 │   ├── database/                # Room entities, DAOs, WebClawDatabase
 │   ├── datastore/               # PreferencesRepositoryImpl (DataStore)
-│   ├── network/                 # UserAgentInterceptor, ProviderErrorMapper, 8 Retrofit APIs & DTOs
+│   ├── network/                 # UserAgentInterceptor, MediaNetworkInterceptors, ProviderErrorMapper, 9 Retrofit APIs & DTOs
 │   ├── mapper/                  # Strict mappers (no fabricated metadata, HTML cleaning, HTTPS enforcement)
-│   ├── provider/                # 8 MediaProvider implementations + DefaultProviderRegistry
+│   ├── provider/                # 9 MediaProvider implementations (5 zero-key + 4 optional-key) + DefaultProviderRegistry
 │   └── repository/              # MediaSessionStore + Repository implementations
 ├── download/                    # DownloadScheduler, MediaDownloadWorker (@HiltWorker), DownloadNotificationHelper
 ├── player/                      # ExoPlayerFactory (OkHttpDataSource + memory-conscious LoadControl)
@@ -137,7 +137,7 @@ The debug APK is generated at:
 
 ## Optional API Credential Configuration
 
-Wikimedia Commons, NASA Images, Internet Archive, and Openverse work immediately **with zero credentials**.
+Wikimedia Commons, NASA Images, Internet Archive, Openverse, and the Cleveland Museum of Art (CC0 Open Access) work immediately **with zero credentials**.
 
 To enable the optional API-key-backed providers, copy `local.properties.example` to `local.properties` (which is `.gitignore`d and **must never be committed**) and populate whichever keys you want:
 
@@ -165,7 +165,9 @@ Official key registration pages:
   - `ProviderMappersTest` — Mapping verification for all 8 providers (including missing metadata, HTML stripping, array/string JSON fields, asset manifest enrichment, and YouTube `EXTERNAL_ONLY` policy enforcement).
   - `WikimediaProviderNetworkTest` — `MockWebServer` tests for Retrofit query formatting, `User-Agent` header policy, pagination cursor extraction, HTTP 429 rate-limit error mapping, and malformed JSON handling.
   - `RepositoryAndUseCasesTest` — Cross-provider deduplication, similar-query builder, multi-provider failure isolation, client-side resolution filtering, pagination cursors, and download permission/duplicate/cancel/retry logic.
-  - `ViewModelsTest` — `DiscoverViewModel` and `SearchViewModel` state transitions, pagination deduplication, search history recording/clearing, error & retry flows.
+  - `MediaPreviewPipelineTest` — URL percent-encoding & UTM stripping, Wikimedia `$wgThumbnailSteps` normalization & direct thumbs, Openverse proxy bypass, Ogg Theora external-only routing, NASA/Archive enrichment, candidate URLs, and `MockWebServer` interceptor retries/redirects.
+  - `ClevelandArtAndFeaturesTest` — Cleveland Museum of Art CC0 enforcement & `MockWebServer` pagination/rate-limit handling, on-device `ColorPaletteExtractor`, `PlaybackQuality` candidate ordering, saved/history video `detailsResolved` checks, and `Content-Range` header parsing.
+  - `ViewModelsTest` — `DiscoverViewModel`, `SearchViewModel`, and `ExploreViewModel` state transitions, concurrent refresh handling, pagination deduplication, search history recording/clearing, error & retry flows.
 - **Android Instrumented Tests** (`./gradlew connectedDebugAndroidTest`, requires emulator/device):
   - `WebClawDatabaseTest` — In-memory Room persistence tests for bookmarks, favorites, collections, rename/delete, and cross-reference cleanup.
 

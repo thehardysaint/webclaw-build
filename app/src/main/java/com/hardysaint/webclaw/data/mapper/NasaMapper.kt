@@ -22,13 +22,26 @@ object NasaMapper {
         val rawMediaType = data.mediaType?.lowercase(Locale.US) ?: return null
         if (rawMediaType != "image" && rawMediaType != "video") return null
 
-        val previewLink = dto.links.firstOrNull { it.rel == "preview" && it.render == "image" }
-            ?: dto.links.firstOrNull { it.render == "image" }
-            ?: dto.links.firstOrNull { !it.href.isNullOrBlank() }
+        val imageLinks = dto.links.filter { link ->
+            val href = link.href?.lowercase(Locale.US).orEmpty()
+            link.render == "image" ||
+                link.rel == "preview" ||
+                href.endsWith(".jpg") || href.endsWith(".jpeg") || href.endsWith(".png") || href.endsWith(".webp")
+        }
+        val previewLink = imageLinks.firstOrNull { it.rel == "preview" }
+            ?: imageLinks.firstOrNull { it.href?.lowercase(Locale.US)?.contains("~small.") == true }
+            ?: imageLinks.firstOrNull { it.href?.lowercase(Locale.US)?.contains("~thumb.") == true }
+            ?: imageLinks.firstOrNull { it.href?.lowercase(Locale.US)?.contains("~medium.") == true }
+            ?: imageLinks.firstOrNull()
         val thumbUrl = UrlValidator.sanitizeHttpsUrl(previewLink?.href) ?: return null
 
-        val canonicalLink = dto.links.firstOrNull { it.rel == "canonical" }
+        val mediumLink = imageLinks.firstOrNull { it.href?.lowercase(Locale.US)?.contains("~medium.") == true }
+            ?: imageLinks.firstOrNull { it.href?.lowercase(Locale.US)?.contains("~large.") == true }
+        val previewUrl = UrlValidator.sanitizeHttpsUrl(mediumLink?.href) ?: thumbUrl
+
+        val canonicalLink = dto.links.firstOrNull { it.rel == "canonical" && it.render != "srt" }
         val fullUrl = UrlValidator.sanitizeHttpsUrl(canonicalLink?.href)
+        val dimSource = mediumLink?.takeIf { (it.width ?: 0) > 0 && (it.height ?: 0) > 0 } ?: previewLink
 
         val encodedId = URLEncoder.encode(nasaId, "UTF-8").replace("+", "%20")
         val sourceUrl = "https://images.nasa.gov/details/$encodedId"
@@ -64,15 +77,15 @@ object NasaMapper {
             description = description,
             mediaType = mediaType,
             thumbnailUrl = thumbUrl,
-            previewUrl = thumbUrl,
-            fullUrl = if (isVideo) thumbUrl else (fullUrl ?: thumbUrl),
+            previewUrl = previewUrl,
+            fullUrl = if (isVideo) previewUrl else (fullUrl ?: previewUrl),
             streamUrl = null,
             sourceUrl = sourceUrl,
             sourceDomain = "images.nasa.gov",
             author = author,
             publishedAt = FormatUtils.formatDateShort(data.dateCreated),
-            width = previewLink?.width?.takeIf { it > 0 },
-            height = previewLink?.height?.takeIf { it > 0 },
+            width = dimSource?.width?.takeIf { it > 0 },
+            height = dimSource?.height?.takeIf { it > 0 },
             fileSizeBytes = previewLink?.size?.takeIf { it > 0L },
             mimeType = mime,
             formatLabel = if (isVideo) "MP4" else MediaClassifier.displayFormatFromMime(mime, fullUrl ?: thumbUrl),
@@ -97,20 +110,30 @@ object NasaMapper {
         if (safeUrls.isEmpty()) return item.copy(detailsResolved = true)
 
         return if (item.mediaType == MediaType.VIDEO || item.mediaType == MediaType.ANIMATION) {
-            val mp4s = safeUrls.filter { it.lowercase(Locale.US).endsWith(".mp4") }
-            val bestVideo = mp4s.firstOrNull { "~medium.mp4" in it.lowercase(Locale.US) }
-                ?: mp4s.firstOrNull { "~mobile.mp4" in it.lowercase(Locale.US) }
-                ?: mp4s.firstOrNull { "~orig.mp4" in it.lowercase(Locale.US) }
-                ?: mp4s.firstOrNull { "~large.mp4" in it.lowercase(Locale.US) }
+            val mp4s = safeUrls.filter { url ->
+                val p = url.substringBefore('?').lowercase(Locale.US)
+                p.endsWith(".mp4") || p.endsWith(".m4v")
+            }
+            val bestVideo = mp4s.firstOrNull { "~medium." in it.lowercase(Locale.US) }
+                ?: mp4s.firstOrNull { "~mobile." in it.lowercase(Locale.US) }
+                ?: mp4s.firstOrNull { "~small." in it.lowercase(Locale.US) }
+                ?: mp4s.firstOrNull { "~large." in it.lowercase(Locale.US) }
+                ?: mp4s.firstOrNull { "~orig." in it.lowercase(Locale.US) }
                 ?: mp4s.firstOrNull()
-                ?: safeUrls.firstOrNull { it.lowercase(Locale.US).endsWith(".webm") }
+                ?: safeUrls.firstOrNull { it.substringBefore('?').lowercase(Locale.US).endsWith(".webm") }
+                ?: safeUrls.firstOrNull { it.substringBefore('?').lowercase(Locale.US).endsWith(".mov") }
 
             val bestPoster = safeUrls.firstOrNull { "~large.jpg" in it.lowercase(Locale.US) }
                 ?: safeUrls.firstOrNull { "~medium.jpg" in it.lowercase(Locale.US) }
-                ?: safeUrls.firstOrNull { it.lowercase(Locale.US).endsWith(".jpg") }
+                ?: safeUrls.firstOrNull { "~thumb.jpg" in it.lowercase(Locale.US) }
+                ?: safeUrls.firstOrNull {
+                    val p = it.substringBefore('?').lowercase(Locale.US)
+                    p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".png")
+                }
 
             val resolvedMime = when {
-                bestVideo?.lowercase(Locale.US)?.endsWith(".webm") == true -> "video/webm"
+                bestVideo?.substringBefore('?')?.lowercase(Locale.US)?.endsWith(".webm") == true -> "video/webm"
+                bestVideo?.substringBefore('?')?.lowercase(Locale.US)?.endsWith(".mov") == true -> "video/quicktime"
                 bestVideo != null -> "video/mp4"
                 else -> item.mimeType
             }
@@ -126,7 +149,7 @@ object NasaMapper {
             )
         } else {
             val images = safeUrls.filter { url ->
-                val l = url.lowercase(Locale.US)
+                val l = url.substringBefore('?').lowercase(Locale.US)
                 l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".png") || l.endsWith(".webp") || l.endsWith(".gif")
             }
             val preview = images.firstOrNull { "~large." in it.lowercase(Locale.US) }

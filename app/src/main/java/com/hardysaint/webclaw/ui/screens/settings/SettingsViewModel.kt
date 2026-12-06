@@ -12,6 +12,7 @@ import com.hardysaint.webclaw.domain.model.PlaybackQuality
 import com.hardysaint.webclaw.domain.model.ProviderId
 import com.hardysaint.webclaw.domain.model.ProviderInfo
 import com.hardysaint.webclaw.domain.model.ProviderResult
+import com.hardysaint.webclaw.domain.model.ProviderStatus
 import com.hardysaint.webclaw.domain.model.SortOption
 import com.hardysaint.webclaw.domain.model.ThemeMode
 import com.hardysaint.webclaw.domain.repository.HistoryRepository
@@ -31,12 +32,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 sealed class ProviderTestState {
     data object Testing : ProviderTestState()
-    data class Success(val sampleCount: Int) : ProviderTestState()
-    data class Failure(val reason: String) : ProviderTestState()
+    data class Success(val sampleCount: Int, val latencyMs: Long = 0L) : ProviderTestState()
+    data class Failure(val reason: String, val latencyMs: Long = 0L) : ProviderTestState()
 }
 
 @HiltViewModel
@@ -56,8 +58,30 @@ class SettingsViewModel @Inject constructor(
     private val _testStates = MutableStateFlow<Map<ProviderId, ProviderTestState>>(emptyMap())
     val testStates: StateFlow<Map<ProviderId, ProviderTestState>> = _testStates.asStateFlow()
 
+    private val _cacheSizeBytes = MutableStateFlow<Long?>(null)
+    val cacheSizeBytes: StateFlow<Long?> = _cacheSizeBytes.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    init {
+        refreshCacheSize()
+    }
+
+    fun refreshCacheSize() {
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    val loaderSize = SingletonImageLoader.get(appContext).diskCache?.size
+                    val coilDir = File(appContext.cacheDir, "coil_image_cache")
+                    val httpDir = File(appContext.cacheDir, "webclaw_http_cache")
+                    val imageBytes = loaderSize ?: directorySize(coilDir)
+                    imageBytes + directorySize(httpDir)
+                }.getOrDefault(0L)
+            }
+            _cacheSizeBytes.value = bytes
+        }
+    }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setGridDensity(density: GridDensity) = viewModelScope.launch { preferencesRepository.setGridDensity(density) }
@@ -96,12 +120,23 @@ class SettingsViewModel @Inject constructor(
     fun testProvider(id: ProviderId) {
         viewModelScope.launch {
             _testStates.update { it + (id to ProviderTestState.Testing) }
+            val startMs = System.currentTimeMillis()
             val result = discoveryRepository.testProviderConnection(id)
+            val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             val next = when (result) {
-                is ProviderResult.Success -> ProviderTestState.Success(result.data)
-                is ProviderResult.Failure -> ProviderTestState.Failure(result.error.message)
+                is ProviderResult.Success -> ProviderTestState.Success(result.data, elapsed)
+                is ProviderResult.Failure -> ProviderTestState.Failure(result.error.message, elapsed)
             }
             _testStates.update { it + (id to next) }
+        }
+    }
+
+    fun testAllActiveProviders() {
+        val targets = providerInfos.value.filter { it.status != ProviderStatus.REQUIRES_API_KEY }
+        targets.forEach { info ->
+            if (_testStates.value[info.id] !is ProviderTestState.Testing) {
+                testProvider(info.id)
+            }
         }
     }
 
@@ -126,9 +161,18 @@ class SettingsViewModel @Inject constructor(
                     val loader = SingletonImageLoader.get(appContext)
                     loader.memoryCache?.clear()
                     loader.diskCache?.clear()
+                    File(appContext.cacheDir, "webclaw_http_cache").deleteRecursively()
                 }
             }
-            _messages.tryEmit("Image cache cleared")
+            refreshCacheSize()
+            _messages.tryEmit("Image & HTTP cache cleared")
         }
+    }
+
+    private fun directorySize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown()
+            .filter { it.isFile }
+            .sumOf { it.length() }
     }
 }

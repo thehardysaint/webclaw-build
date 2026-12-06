@@ -8,8 +8,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,9 +42,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,17 +54,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.hardysaint.webclaw.core.util.MediaClassifier
+import com.hardysaint.webclaw.core.util.ColorPaletteExtractor
+import com.hardysaint.webclaw.core.util.ColorSwatch
 import com.hardysaint.webclaw.core.util.ExternalActions
+import com.hardysaint.webclaw.core.util.MediaClassifier
 import com.hardysaint.webclaw.core.util.UrlValidator
 import com.hardysaint.webclaw.domain.model.MediaOrientation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VisualSearchScreen(
     onBack: () -> Unit,
@@ -68,6 +81,35 @@ fun VisualSearchScreen(
     var detectedInfo by remember { mutableStateOf<String?>(null) }
     var detectedOrientation by remember { mutableStateOf(MediaOrientation.ANY) }
     var keywordsInput by remember { mutableStateOf("") }
+    var extractedPalette by remember { mutableStateOf<List<ColorSwatch>>(emptyList()) }
+
+    LaunchedEffect(pickedUri) {
+        val uri = pickedUri
+        if (uri == null) {
+            extractedPalette = emptyList()
+            return@LaunchedEffect
+        }
+        extractedPalette = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, bounds)
+                }
+                val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+                var sample = 1
+                while (maxDim / sample > 128) sample *= 2
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bmp = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                } ?: return@runCatching emptyList()
+                try {
+                    ColorPaletteExtractor.extractFromBitmap(bmp, maxColors = 5)
+                } finally {
+                    bmp.recycle()
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -147,7 +189,7 @@ fun VisualSearchScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "WebClaw's built-in open providers (Wikimedia, NASA, Internet Archive, Openverse) do not offer direct pixel-based reverse image search APIs. Select a local photo to extract orientation & metadata for related search, or pass a public HTTPS image URL to a supported external reverse-search engine.",
+                    text = "WebClaw's built-in open providers (Wikimedia, NASA, Internet Archive, Openverse, Cleveland Museum of Art) do not expose pixel-matching reverse search APIs. Select a local photo to extract dimensions, orientation, and dominant color palette on-device for related keyword search, or pass a public HTTPS image URL to an external reverse-search engine.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -211,6 +253,70 @@ fun VisualSearchScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+                if (extractedPalette.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Outlined.Palette,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Extracted palette (tap a tone to add to keywords)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            extractedPalette.forEach { swatch ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier
+                                        .border(
+                                            0.75.dp,
+                                            MaterialTheme.colorScheme.outlineVariant,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            val current = keywordsInput.trim()
+                                            if (swatch.searchKeyword !in current.lowercase()) {
+                                                keywordsInput = if (current.isBlank()) {
+                                                    swatch.searchKeyword
+                                                } else {
+                                                    "$current ${swatch.searchKeyword}"
+                                                }
+                                            }
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(swatch.argb))
+                                                .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                                        )
+                                        Text(
+                                            text = "${swatch.label} · ${swatch.hex}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
