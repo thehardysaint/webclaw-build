@@ -14,7 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -81,7 +83,10 @@ fun WebClawAppScaffold() {
 
     val topLevelRoutes = remember { TopLevelDestination.entries.map { it.route }.toSet() }
     val showTopLevelNav = currentRoute in topLevelRoutes
-    val useNavigationRail = LocalConfiguration.current.screenWidthDp >= 600
+    val containerWidthDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp()
+    }
+    val useNavigationRail = containerWidthDp >= 600.dp
 
     var pendingSearch by remember { mutableStateOf<PendingSearchRequest?>(null) }
     var pendingLibraryTab by remember { mutableIntStateOf(0) }

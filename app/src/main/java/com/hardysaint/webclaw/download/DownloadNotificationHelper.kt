@@ -1,6 +1,8 @@
 package com.hardysaint.webclaw.download
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -45,41 +47,50 @@ class DownloadNotificationHelper @Inject constructor(
         if (!canNotify()) return
         ensureChannel()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_webclaw_mark)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(if (indeterminate) "Downloading…" else "Downloading $progressPercent%")
             .setProgress(100, progressPercent.coerceIn(0, 100), indeterminate)
             .setOngoing(true)
             .setSilent(true)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(notificationId(downloadId), notification)
-        }
+        postNotification(downloadId, notification)
     }
 
     fun showCompleted(downloadId: Long, title: String, fileName: String) {
         if (!canNotify()) return
         ensureChannel()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_webclaw_mark)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Downloaded: $title")
             .setContentText(fileName)
             .setAutoCancel(true)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(notificationId(downloadId), notification)
-        }
+        postNotification(downloadId, notification)
     }
 
     fun showFailed(downloadId: Long, title: String, reason: String) {
         if (!canNotify()) return
         ensureChannel()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_webclaw_mark)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Download failed: $title")
             .setContentText(reason)
             .setAutoCancel(true)
             .build()
+        postNotification(downloadId, notification)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun postNotification(downloadId: Long, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         runCatching {
             NotificationManagerCompat.from(context).notify(notificationId(downloadId), notification)
         }

@@ -27,17 +27,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.hardysaint.webclaw.domain.model.GridDensity
 import com.hardysaint.webclaw.domain.model.MediaItem
 
 @Composable
 fun rememberGridColumnCount(density: GridDensity): Int {
-    val widthDp = LocalConfiguration.current.screenWidthDp
+    val widthPx = LocalWindowInfo.current.containerSize.width
+    val widthDp = with(LocalDensity.current) { widthPx.toDp() }
     return when {
-        widthDp >= 840 -> density.expandedColumns
-        widthDp >= 600 -> density.mediumColumns
+        widthDp >= 840.dp -> density.expandedColumns
+        widthDp >= 600.dp -> density.mediumColumns
         else -> density.compactColumns
     }
 }
