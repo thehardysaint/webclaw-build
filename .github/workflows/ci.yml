@@ -1,0 +1,140 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Lint & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Ensure Android SDK Platform 36 is installed
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Compile Kotlin & run unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Summarize unit tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          if not files:
+              print("::notice title=Unit Tests::No JUnit XML files found.")
+          else:
+              total = failures = errors = skipped = 0
+              suites = []
+              for f in files:
+                  r = ET.parse(f).getroot()
+                  t = int(r.attrib.get("tests", 0))
+                  fl = int(r.attrib.get("failures", 0))
+                  er = int(r.attrib.get("errors", 0))
+                  sk = int(r.attrib.get("skipped", 0))
+                  total += t; failures += fl; errors += er; skipped += sk
+                  name = r.attrib.get("name", f).split(".")[-1]
+                  suites.append(f"{name}:{t}")
+              msg = f"{total} tests ({total - failures - errors - skipped} passed, {failures} failed, {errors} errors, {skipped} skipped) | " + ", ".join(suites)
+              print(f"::notice title=Unit Test Summary::{msg}")
+          PY
+
+      - name: Run Android Lint (debug)
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Annotate Android Lint findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          path = "app/build/reports/lint-results-debug.xml"
+          if not os.path.exists(path):
+              print("::notice title=Android Lint::No lint-results-debug.xml produced.")
+          else:
+              root = ET.parse(path).getroot()
+              issues = root.findall("issue")
+              errs = [i for i in issues if i.attrib.get("severity") in ("Error", "Fatal")]
+              warns = [i for i in issues if i.attrib.get("severity") == "Warning"]
+              print(f"::notice title=Android Lint Summary::{len(errs)} error(s), {len(warns)} warning(s), {len(issues)} total finding(s)")
+              cwd = os.getcwd().rstrip("/") + "/"
+              for iss in errs[:25]:
+                  iid = iss.attrib.get("id", "Lint")
+                  msg = iss.attrib.get("message", "").replace("\n", " ").replace("%", "%25")
+                  loc = iss.find("location")
+                  f = (loc.attrib.get("file", "") if loc is not None else "").replace(cwd, "")
+                  ln = loc.attrib.get("line", "1") if loc is not None else "1"
+                  if f:
+                      print(f"::error file={f},line={ln},title={iid}::{msg}")
+                  else:
+                      print(f"::error title={iid}::{msg}")
+          PY
+
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Report APK artifact size
+        if: success()
+        run: |
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            size=$(stat -c%s "$apk")
+            mb=$(awk "BEGIN {printf \"%.2f\", $size/1048576}")
+            echo "::notice title=Debug APK::$(basename "$apk") (${mb} MB, ${size} bytes)"
+          done
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lint-reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: webclaw-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14

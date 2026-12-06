@@ -1,0 +1,788 @@
+package com.hardysaint.webclaw.ui.screens.viewer
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.gif.repeatCount
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.hardysaint.webclaw.core.util.ExternalActions
+import com.hardysaint.webclaw.core.util.FormatUtils
+import com.hardysaint.webclaw.domain.model.DownloadPermission
+import com.hardysaint.webclaw.domain.model.MediaItem
+import com.hardysaint.webclaw.domain.model.PlaybackMode
+import com.hardysaint.webclaw.ui.components.AddToCollectionSheet
+import com.hardysaint.webclaw.ui.components.ErrorStateView
+import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+@Composable
+fun MediaViewerScreen(
+    onBack: () -> Unit,
+    onOpenDetails: (MediaItem) -> Unit,
+    viewModel: MediaViewerViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val collections by viewModel.collections.collectAsStateWithLifecycle()
+    val selectedCollectionIds by viewModel.selectedItemCollectionIds.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showChrome by remember { mutableStateOf(true) }
+    var isCurrentPageZoomed by remember { mutableStateOf(false) }
+    var showCollectionSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = Color.Black,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(Color.Black)
+        ) {
+            when {
+                state.isLoadingInitial -> {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+
+                state.error != null || state.queue.isEmpty() -> {
+                    ErrorStateView(
+                        title = "Media unavailable",
+                        message = state.error ?: "Could not locate this media item.",
+                        onRetry = onBack
+                    )
+                }
+
+                else -> {
+                    val pagerState = rememberPagerState(
+                        initialPage = state.initialIndex.coerceIn(0, (state.queue.size - 1).coerceAtLeast(0)),
+                        pageCount = { state.queue.size }
+                    )
+
+                    LaunchedEffect(pagerState) {
+                        snapshotFlow { pagerState.settledPage }
+                            .distinctUntilChanged()
+                            .collect { page ->
+                                isCurrentPageZoomed = false
+                                viewModel.onPageSettled(page)
+                            }
+                    }
+
+                    HorizontalPager(
+                        state = pagerState,
+                        userScrollEnabled = !isCurrentPageZoomed,
+                        key = { idx -> state.queue[idx].id },
+                        modifier = Modifier.fillMaxSize()
+                    ) { pageIndex ->
+                        val item = state.queue[pageIndex]
+                        val isResolving = item.id in state.resolvingIds
+                        val isActive = pageIndex == pagerState.settledPage
+
+                        when (item.playbackMode) {
+                            PlaybackMode.IMAGE_VIEWER -> ZoomableImagePage(
+                                item = item,
+                                onToggleChrome = { showChrome = !showChrome },
+                                onZoomChanged = { zoomed ->
+                                    if (pageIndex == pagerState.currentPage) {
+                                        isCurrentPageZoomed = zoomed
+                                    }
+                                }
+                            )
+
+                            PlaybackMode.ANIMATED_IMAGE -> AnimatedGifPage(
+                                item = item,
+                                showChrome = showChrome,
+                                initialPlaying = prefs.autoplayGifs,
+                                onToggleChrome = { showChrome = !showChrome }
+                            )
+
+                            PlaybackMode.IN_APP_VIDEO -> {
+                                val stream = item.streamUrl
+                                when {
+                                    stream != null -> InAppVideoPlayer(
+                                        streamUrl = stream,
+                                        isActivePage = isActive,
+                                        mutedByDefault = prefs.muteVideosByDefault,
+                                        showChrome = showChrome,
+                                        exoPlayerFactory = viewModel.exoPlayerFactory,
+                                        onToggleChrome = { showChrome = !showChrome },
+                                        onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                                    )
+
+                                    isResolving -> {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            AsyncImage(
+                                                model = item.thumbnailUrl,
+                                                contentDescription = item.title,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(0xC80A0C10))
+                                                    .padding(18.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(32.dp)
+                                                )
+                                                Spacer(Modifier.height(8.dp))
+                                                Text(
+                                                    "Resolving video stream…",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    else -> ExternalPlaybackPage(
+                                        item = item,
+                                        note = "No directly playable MP4/WebM stream was returned by ${item.providerId.displayName}. Open the original page to watch.",
+                                        onToggleChrome = { showChrome = !showChrome },
+                                        onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                                    )
+                                }
+                            }
+
+                            PlaybackMode.EXTERNAL_ONLY -> ExternalPlaybackPage(
+                                item = item,
+                                note = "${item.providerId.displayName} requires playback on its official platform to respect platform terms.",
+                                onToggleChrome = { showChrome = !showChrome },
+                                onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                            )
+
+                            PlaybackMode.UNSUPPORTED -> UnsupportedMediaPage(
+                                item = item,
+                                onToggleChrome = { showChrome = !showChrome },
+                                onOpenExternal = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                            )
+                        }
+                    }
+
+                    val currentItem = state.queue.getOrNull(pagerState.currentPage)
+
+                    // Top overlay bar
+                    AnimatedVisibility(
+                        visible = showChrome && currentItem != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    ) {
+                        currentItem?.let { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xD9000000), Color.Transparent)
+                                        )
+                                    )
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = onBack) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val sub = buildList {
+                                        add(item.providerId.displayName)
+                                        FormatUtils.formatDimensions(item.width, item.height)?.let(::add)
+                                        item.formatLabel?.let(::add)
+                                    }.joinToString(" · ")
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (state.queue.size > 1) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0x88000000)
+                                    ) {
+                                        Text(
+                                            text = "${pagerState.currentPage + 1}/${state.queue.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { onOpenDetails(item) }) {
+                                    Icon(Icons.Outlined.Info, contentDescription = "Media details", tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom overlay action dock
+                    AnimatedVisibility(
+                        visible = showChrome && currentItem != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        currentItem?.let { item ->
+                            val isSaved = item.id in savedIds
+                            val isFav = item.id in favoriteIds
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color(0xE6000000))
+                                        )
+                                    )
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                if (!item.author.isNullOrBlank() || !item.license?.shortName.isNullOrBlank()) {
+                                    Text(
+                                        text = listOfNotNull(item.author, item.license?.shortName).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ViewerActionButton(
+                                        icon = if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                        label = "Like",
+                                        tint = if (isFav) MaterialTheme.colorScheme.error else Color.White,
+                                        onClick = { viewModel.toggleFavorite(item) }
+                                    )
+                                    ViewerActionButton(
+                                        icon = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                        label = if (isSaved) "Saved" else "Save",
+                                        tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.White,
+                                        onClick = { viewModel.toggleBookmark(item) }
+                                    )
+                                    ViewerActionButton(
+                                        icon = Icons.Outlined.CollectionsBookmark,
+                                        label = "Board",
+                                        onClick = {
+                                            viewModel.setCollectionSheetTarget(item.id)
+                                            showCollectionSheet = true
+                                        }
+                                    )
+                                    ViewerActionButton(
+                                        icon = Icons.Outlined.Download,
+                                        label = "Download",
+                                        onClick = {
+                                            if (item.downloadPermission == DownloadPermission.ALLOWED) {
+                                                viewModel.enqueueDownload(item)
+                                            } else {
+                                                ExternalActions.openExternalUrl(context, item.sourceUrl)
+                                            }
+                                        }
+                                    )
+                                    ViewerActionButton(
+                                        icon = Icons.Outlined.Share,
+                                        label = "Share",
+                                        onClick = { ExternalActions.shareMedia(context, item) }
+                                    )
+                                    ViewerActionButton(
+                                        icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                                        label = "Source",
+                                        onClick = { ExternalActions.openExternalUrl(context, item.sourceUrl) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showCollectionSheet && currentItem != null) {
+                        AddToCollectionSheet(
+                            collections = collections,
+                            selectedCollectionIds = selectedCollectionIds,
+                            onDismiss = {
+                                showCollectionSheet = false
+                                viewModel.setCollectionSheetTarget(null)
+                            },
+                            onToggleCollection = { colId, add ->
+                                viewModel.toggleCollectionMembership(colId, currentItem, add)
+                            },
+                            onCreateCollection = { name, desc ->
+                                viewModel.createCollectionAndAdd(name, desc, currentItem)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = Color.White
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .padding(horizontal = 4.dp)
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+    }
+}
+
+@Composable
+private fun ZoomableImagePage(
+    item: MediaItem,
+    onToggleChrome: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    var scale by remember(item.id) { mutableFloatStateOf(1f) }
+    var offset by remember(item.id) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun clampOffset(raw: Offset, targetScale: Float): Offset {
+        if (targetScale <= 1f) return Offset.Zero
+        val maxX = (containerSize.width * (targetScale - 1f)) / 2f
+        val maxY = (containerSize.height * (targetScale - 1f)) / 2f
+        return Offset(
+            x = raw.x.coerceIn(-maxX, maxX),
+            y = raw.y.coerceIn(-maxY, maxY)
+        )
+    }
+
+    val displayUrl = item.fullUrl?.takeIf { item.mimeType != "image/svg+xml" && (item.fileSizeBytes ?: 0L) <= 12_000_000L }
+        ?: item.bestDisplayUrl
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { containerSize = it }
+            .pointerInput(item.id) {
+                detectTapGestures(
+                    onTap = { onToggleChrome() },
+                    onDoubleTap = { tap ->
+                        if (scale > 1.1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                            onZoomChanged(false)
+                        } else {
+                            val target = 2.6f
+                            val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                            val delta = (center - tap) * (target - 1f)
+                            scale = target
+                            offset = clampOffset(delta, target)
+                            onZoomChanged(true)
+                        }
+                    }
+                )
+            }
+            .pointerInput(item.id) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pointerCount = event.changes.count { it.pressed }
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+
+                        if (pointerCount >= 2 || scale > 1.02f) {
+                            val newScale = (scale * zoomChange).coerceIn(1f, 5f)
+                            val newOffset = if (newScale > 1.02f) {
+                                clampOffset(offset + panChange, newScale)
+                            } else {
+                                Offset.Zero
+                            }
+                            scale = newScale
+                            offset = newOffset
+                            onZoomChanged(newScale > 1.02f)
+                            event.changes.forEach { change ->
+                                if (change.positionChanged()) change.consume()
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        SubcomposeAsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(displayUrl)
+                .crossfade(true)
+                .build(),
+            contentDescription = item.title,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+            loading = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AsyncImage(
+                        model = item.thumbnailUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+            },
+            error = {
+                AsyncImage(
+                    model = item.thumbnailUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        )
+
+        if (scale > 1.05f) {
+            Surface(
+                onClick = {
+                    scale = 1f
+                    offset = Offset.Zero
+                    onZoomChanged(false)
+                },
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xB80A0C10),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 100.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Outlined.FitScreen, contentDescription = "Fit to screen", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text("Fit (${String.format(Locale.US, "%.1f", scale)}×)", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedGifPage(
+    item: MediaItem,
+    showChrome: Boolean,
+    initialPlaying: Boolean,
+    onToggleChrome: () -> Unit
+) {
+    val context = LocalContext.current
+    var isPlaying by remember(item.id) { mutableStateOf(initialPlaying) }
+    var replayNonce by remember(item.id) { mutableIntStateOf(0) }
+
+    val gifUrl = item.fullUrl ?: item.previewUrl ?: item.thumbnailUrl
+    val request = remember(gifUrl, isPlaying, replayNonce) {
+        ImageRequest.Builder(context)
+            .data(gifUrl)
+            .memoryCacheKey("${gifUrl}_${isPlaying}_$replayNonce")
+            .repeatCount(if (isPlaying) -1 else 0)
+            .crossfade(false)
+            .build()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(item.id) { detectTapGestures(onTap = { onToggleChrome() }) },
+        contentAlignment = Alignment.Center
+    ) {
+        SubcomposeAsyncImage(
+            model = request,
+            contentDescription = item.title,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+            loading = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AsyncImage(
+                        model = item.thumbnailUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        )
+
+        if (showChrome) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 104.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xC20A0C10))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { isPlaying = !isPlaying }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause GIF" else "Play GIF",
+                        tint = Color.White
+                    )
+                }
+                Text(
+                    text = if (isPlaying) "GIF Playing" else "GIF Paused",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
+                )
+                IconButton(
+                    onClick = {
+                        isPlaying = true
+                        replayNonce++
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Outlined.Replay, contentDescription = "Replay GIF", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalPlaybackPage(
+    item: MediaItem,
+    note: String,
+    onToggleChrome: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(item.id) { detectTapGestures(onTap = { onToggleChrome() }) },
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = item.previewUrl ?: item.thumbnailUrl,
+            contentDescription = item.title,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x88000000))
+        )
+        Column(
+            modifier = Modifier
+                .padding(28.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xE811141B))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            Text(
+                text = "Open on ${item.providerId.displayName}",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center
+            )
+            Button(onClick = onOpenExternal) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Watch on ${item.providerId.shortName}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnsupportedMediaPage(
+    item: MediaItem,
+    onToggleChrome: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(item.id) { detectTapGestures(onTap = { onToggleChrome() }) },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(28.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xE811141B))
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                Icons.Outlined.Description,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(44.dp)
+            )
+            Text(
+                text = "Preview not supported (${item.formatLabel ?: item.mimeType ?: "file"})",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "This file format cannot be rendered inside WebClaw's viewer. You can open it directly on ${item.providerId.displayName}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center
+            )
+            Button(onClick = onOpenExternal) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open original source")
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WebClaw</string>
+    <string name="app_tagline">A window into the visual internet</string>
+    <string name="download_channel_name">Media Downloads</string>
+    <string name="download_channel_description">Progress and completion notifications for saved media files</string>
+</resources>
