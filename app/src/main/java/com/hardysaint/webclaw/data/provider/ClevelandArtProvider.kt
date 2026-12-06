@@ -39,6 +39,8 @@ class ClevelandArtProvider @Inject constructor(
         licenseSummary = "CC0 1.0 Public Domain (no attribution required)"
     )
 
+    override fun isConfigured(): Boolean = true
+
     override suspend fun discover(
         filters: SearchFilters,
         cursor: String?,
@@ -117,9 +119,10 @@ class ClevelandArtProvider @Inject constructor(
             val hasMore = response.data.size >= limit && (total == null || nextSkip < total) && nextSkip < 600
             ProviderResult.Success(
                 MediaPage(
+                    providerId = id,
                     items = mapped,
                     nextCursor = if (hasMore) nextSkip.toString() else null,
-                    totalEstimated = total
+                    totalCount = total
                 )
             )
         } catch (t: Throwable) {

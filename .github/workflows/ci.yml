@@ -44,7 +44,24 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Compile Kotlin & run unit tests
-        run: ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --stacktrace 2>&1 | tee /tmp/gradle-test.log || {
+            python3 - <<'PY'
+          import os, re
+          root = os.getcwd()
+          shown = 0
+          with open("/tmp/gradle-test.log", encoding="utf-8", errors="replace") as fh:
+              for line in fh:
+                  m = re.match(r"^e:\s+file://([^:]+):(\d+):\d+\s+(.*)$", line.strip())
+                  if m and shown < 30:
+                      rel = os.path.relpath(m.group(1), root)
+                      msg = m.group(3).replace("%", "%25").replace("\r", "").replace("\n", " ")
+                      print(f"::error file={rel},line={m.group(2)},title=Kotlin Compile::{msg}")
+                      shown += 1
+          PY
+            exit 1
+          }
 
       - name: Summarize unit tests
         if: always()
